@@ -6,10 +6,10 @@
 
 ## ✨ 特性
 
-- **界面**：卡片式导航、明暗主题（日间 / 夜间 / 跟随系统）、响应式排版，内容不足一屏时撑满，超出时自然纵向滚动。
+- **界面**：卡片式导航、明暗主题（日间 / 夜间 / 跟随系统）、响应式排版，内容不足一屏时撑满，超出时自然纵向滚动。1240px 居中内容宽度、低饱和冰蓝/靛青强调色、环境光渐变背景、玻璃质感顶部控件、圆角图标底座、卡片悬浮描边与外部链接箭头、强调色胶囊分页与左右翻页按钮、轻量入场动画（支持 `prefers-reduced-motion`）。
 - **交互**：鼠标、触摸、触控笔统一走 Pointer Events，横向拖拽/轻扫翻页；支持触控板横向滚动和分页按钮（可键盘操作）。
 - **类型安全**：`npm run build` 会先执行 `vue-tsc` 类型检查，再交给 Vite 构建。
-- **字体**：参照 NavHub 的在线字体设置方式，只保留主页实际使用的三个区域——顶部主题、卡片、底部信息 Footer；每个区域支持中文/英文数字两组字体；内置 Google Fonts 预设（默认 Noto Sans SC + Orbitron），也支持自定义字体名、Google Fonts CSS 链接和 `.ttf/.woff2/.woff/.otf` 直链。
+- **字体**：参照 NavHub 的在线字体设置方式，只保留主页实际使用的区域——顶部主题、副标题、卡片、底部信息 Footer；每个区域支持中文/英文数字两组字体，并有独立的「使用专用字体（不采用自定义在线字体）」开关。内置 Google Fonts 预设（默认 Noto Sans SC + Orbitron），也支持自定义字体名、Google Fonts CSS 链接和 `.ttf/.woff2/.woff/.otf` 直链。顶部主题默认勾选专用字体，主标题恢复 `SITE_CONFIG.INTRO_TITLE_FONT` 专门配置的 `brand.ttf`。
 - **Footer 设置**：后台可修改 Footer 第一行站点文本/链接、第二行链接的显示/隐藏/排序/删除/新增与 xicon 图标；保存后写入公开 Gist，所有访客共享。
 - **可访问性**：语义化按钮/导航、ARIA 标签、键盘焦点样式；主题在首屏绘制前设置，避免闪白。
 - **共享卡片数据**：公开页面从固定公开 Gist 读取管理员已发布的公开卡片，仓库内置 JSON 仅作兜底；游客无需登录。
@@ -131,7 +131,7 @@ HomePage/
 1. 管理员点击 Footer 的 `Login` → GitHub OAuth 授权。
 2. 浏览器把授权码交给 Cloudflare Worker，由 Worker 用服务端 Secret 换 token 并校验 GitHub 用户名在 `ADMIN_USERS` 白名单中。
 3. 登录后 Footer 出现 `Settings` / `Exit`；`Settings` 面板包含「卡片管理 / Footer 设置 / 字体设置」三个标签页，修改后统一点击「保存并发布」。
-4. 前端按可见范围拆分：`public` 卡片写入固定 **public Gist**（描述 `HomePage Public Cards`、文件 `homepage-cards.json`），同一文档还保存 `footer`（Footer 文案、显示开关、第二行链接）与 `fonts`（顶部主题/卡片/底部信息三组字体设置）；完整列表（含 `admin` 卡片）写入 **secret Gist**（描述 `HomePage Private Cards`、文件 `homepage-cards-private.json`）。公开 Gist 永远不包含 `visibility=admin` 的卡片。
+4. 前端按可见范围拆分：`public` 卡片写入固定 **public Gist**（描述 `HomePage Public Cards`、文件 `homepage-cards.json`），同一文档还保存 `footer`（Footer 文案、显示开关、第二行链接）与 `fonts`（顶部主题、副标题、卡片、底部信息四组字体设置及各自的专用字体开关）；完整列表（含 `admin` 卡片）写入 **secret Gist**（描述 `HomePage Private Cards`、文件 `homepage-cards-private.json`）。公开 Gist 永远不包含 `visibility=admin` 的卡片。
 5. 第一次保存自动创建对应 Gist，之后始终 PATCH 同一个 Gist。保存后校验公开匿名读取和私密 token 读取都已拿到新版本，才提示成功并更新当前页面。
 6. 任意访客打开站点时匿名读取公开 Gist，**不需要登录、不读取管理员的 localStorage**。localStorage 仅保存管理员自己的 token 与已发布的公开缓存，不缓存私密卡片。管理员退出后内存中的私密卡片立即清除，首页回到公开视图。
 
@@ -164,30 +164,34 @@ HomePage/
 - **第二行显示开关**：关闭后只隐藏公开社交链接；`Login` / `Settings` / `Exit` 入口始终保留，避免管理员把自己锁在设置外。
 - **视觉**：按 NavHub `app-footer / footer-content / footer-second-line / footer-link` 样式实现——0.9rem 版权行、16px 链接行、半粗站点/作者链接、居中展开下划线、细线渐变分割、8px 上下留白；深色用 `#f1f5f9`，浅色用 `#1e293b`。
 
-### 全站字体设置（后台 → 字体设置，NavHub 同款）
+### 全站字体设置（后台 → 字体设置）
 
-参照 NavHub 的在线字体配置方式，但只保留 HomePage 实际存在的三个区域。每个区域都有「中文 / 英文数字」两个字体输入：可从下拉菜单选择 Google Fonts 在线预设，也可以直接在文本框填自定义字体名或链接。**没有侧边栏设置**。
+参照 NavHub 的在线字体配置方式，只保留 HomePage 实际存在的区域。每个区域都有「中文 / 英文数字」两个在线字体输入：可从下拉菜单选择 Google Fonts 在线预设，也可以直接在文本框填自定义字体名或链接；同时每个区域右侧都有独立的「**使用专用字体（不采用自定义在线字体）**」开关。**没有侧边栏设置**。
 
-| 设置区域 | 应用位置 | 默认值 |
-| --- | --- | --- |
-| 顶部主题字体（`fonts.header`） | 页眉品牌文字、首页主标题、副标题 | Noto Sans SC + Orbitron |
-| 卡片字体（`fonts.cards`） | 主页所有卡片的名称与描述文字统一使用 | Noto Sans SC + Orbitron |
-| 底部信息字体（`fonts.footer`） | Footer 第一行与第二行全部链接/按钮文字 | Noto Sans SC + Orbitron |
+| 设置区域 | 勾选开关时（不采用在线字体） | 未勾选时（在线/自定义字体） | 默认开关 |
+| --- | --- | --- | --- |
+| 顶部主题字体（`fonts.header`） | 页眉品牌用 `SITE_CONFIG.HEADER_FONT`；首页主标题用 `SITE_CONFIG.INTRO_TITLE_FONT`，即专门配置的 `brand.ttf` | 在线字体同时应用于页眉品牌与主标题 | **已勾选**（恢复主标题专用字体） |
+| 副标题字体（`fonts.subtitle`） | 主标题下方小字使用 `SITE_CONFIG.INTRO_SUBTITLE_FONT` | 独立使用副标题自己的中英文在线字体 | 未勾选（Noto Sans SC + Orbitron） |
+| 卡片字体（`fonts.cards`） | 使用 `GLOBAL_FONT` / 系统全局字体 | 卡片名称与描述统一使用所选在线字体 | 未勾选（Noto Sans SC + Orbitron） |
+| 底部信息字体（`fonts.footer`） | 使用 `SITE_CONFIG` 的 `FOOTER_*_FONT` 专用字体（默认 `brand`） | Footer 第一行与第二行全部文字使用所选在线字体 | 未勾选（Noto Sans SC + Orbitron） |
 
-字体规则与 NavHub 一致：
+开关状态随区域字体配置一起保存在公开 Gist `fonts.<region>.useDedicated`。勾选后该区域的在线下拉框和输入框会禁用（配置值仍保留，取消勾选即可继续使用）；预览框立即切换为该区域的专用字体。
+
+字体规则：
 
 1. **英文/数字字体置前**（默认 Orbitron，仅覆盖 Latin/数字字符集），中文自动回退到中文/主字体（默认 Noto Sans SC 在线可变字体），再回退系统中文字体栈，因此中英文可混排。
 2. **预设快速选择**：中文可选 Noto Sans SC / ZCOOL QingKe HuangYou / Ma Shan Zheng / LXGW WenKai TC；英文数字可选 Orbitron / Inter / Roboto / JetBrains Mono / Montserrat / Poppins。选预设会自动联网加载 Google Fonts，无需上传文件。
 3. **自定义输入**：可填本机已安装字体名、完整 Google Fonts CSS 链接（`https://fonts.googleapis.com/css2?...`），或 `.ttf` / `.woff` / `.woff2` / `.otf` 字体文件直链（运行时用 FontFace 加载）。字体配置经过字符白名单校验，拒绝引号/分号/大括号等可能注入 CSS 的内容。
 4. **立即预览字体**：面板顶部按钮，只在当前浏览器临时应用草稿字体方便查看；不会提前影响访客。关闭/撤销会恢复已发布字体，点击「保存并发布」后写入公开 Gist 的 `fonts` 字段。
-5. 默认字体在 `index.html` 预连接并加载 Orbitron + Noto Sans SC；已发布设置变化时动态加载所选 Google Fonts。若 `fonts.googleapis.com` 无法访问会自动回退系统字体，不影响页面使用。
-6. 对应的 CSS 变量：`--header-font-family`、`--card-font-family`、`--footer-font-family`，由 `src/main.ts` 监听已发布 `fonts` 设置统一应用。
+5. 默认字体在 `index.html` 预连接并加载 Orbitron + Noto Sans SC；已发布设置变化时动态加载所选 Google Fonts。若 `fonts.googleapis.com` 无法访问会自动回退系统字体，不影响页面使用。主标题专用字体 `brand.ttf` 仍由 `public/fonts/` 清单与 `initializeFonts()` 加载。
+6. 对应的 CSS 变量：`--header-font-family`、`--intro-title-resolved-font`、`--subtitle-font-family`、`--card-font-family`、`--footer-font-family`，由 `src/main.ts` 监听并调用 `applySiteFonts()` 统一应用。
+7. **旧文档兼容**：升级前已发布的 `fonts` 只有 `header / cards / footer` 且没有 `useDedicated`。读取时 `header.useDedicated` 自动补 `true` 恢复主标题的专用 `brand.ttf`；`subtitle` 自动继承旧 `header` 的在线字体配置；`cards/footer` 默认不启用专用字体。
 
-> `src/config.ts` 里旧的 `HEADER_FONT`、`INTRO_*_FONT`、`FOOTER_*_FONT` 与 `public/fonts/` 自托管字体仍作为旧版兼容/底层回退保留（`GLOBAL_FONT` 仍控制系统默认字体），但后台「字体设置」中的已发布字体变量优先级更高。日常改字体请使用后台设置。
+> `src/config.ts` 的 `HEADER_FONT`、`INTRO_TITLE_FONT`、`INTRO_SUBTITLE_FONT`、`FOOTER_*_FONT`、`GLOBAL_FONT` 与 `public/fonts/` 自托管字体作为专用字体/底层回退保留。后台每个区域的「使用专用字体」开关决定该区域是采用这些原有专用字体，还是采用右侧的自定义在线字体。日常改字体请使用后台设置。
 
 ### 主题定制
 
-颜色变量在 `src/style.css` 的 `:root` 与 `.dark` 中：`--bg-color`、`--text-color`、`--text-muted`、`--border-color`、`--card-bg`、`--card-border`、`--shadow`。主题选择保存在 `localStorage` 的 `theme-mode`（`light` / `dark` / `auto`）。
+颜色变量在 `src/style.css` 的 `:root` 与 `.dark` 中：`--bg-color`、`--text-color`、`--text-muted`、`--border-color`、`--card-bg`、`--card-border`、`--shadow`、`--shadow-hover`，以及美化用的强调色/环境光变量 `--accent`、`--accent-strong`、`--accent-2`、`--accent-soft`、`--accent-border`、`--accent-contrast`、`--surface-soft`、`--card-sheen`、`--bg-glow`。主题选择保存在 `localStorage` 的 `theme-mode`（`light` / `dark` / `auto`）。
 
 ## 📦 部署
 

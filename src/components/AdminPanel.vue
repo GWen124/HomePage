@@ -351,8 +351,8 @@
             <section class="settings-card font-settings-card">
               <div class="font-settings-head">
                 <div class="settings-card-head">
-                  <h3>在线字体设置</h3>
-                  <p>参照 NavHub 的字体配置方式，只保留主页实际使用的三个区域：顶部主题、卡片、底部信息。每个区域都可从下拉菜单选择常用 Google 在线字体，也可以直接填写自定义字体名、Google Fonts CSS 链接或 .ttf / .woff2 / .woff / .otf 字体文件直链。英文/数字字体置前，中文自动回退到中文字体。</p>
+                  <h3>区域字体设置</h3>
+                  <p>参照 NavHub 的字体配置方式，只保留主页实际使用的区域：顶部主题、副标题、卡片、底部信息。每个区域都可选择 Google 在线字体或自定义字体直链；也可以打开「使用专用字体」开关，勾选后该区域不采用在线字体，改用 src/config.ts 中为该区域专门配置的字体（主标题即 INTRO_TITLE_FONT 的 brand.ttf）。</p>
                 </div>
                 <button type="button" class="btn font-preview-btn" :disabled="saving" @click="previewFontsNow">
                   <Icon size="16"><Eye /></Icon>
@@ -367,23 +367,35 @@
                 <FontRegionEditor
                   v-model="fontsDraft.header"
                   title="顶部主题字体（中文 / 英文数字）"
-                  note="页眉品牌、首页主标题与副标题"
+                  note="页眉品牌与主标题；勾选后主标题用 INTRO_TITLE_FONT（brand.ttf），页眉用 HEADER_FONT"
                   region="header"
+                  dedicated-font-family="var(--intro-title-font, var(--global-font))"
+                  :disabled="saving"
+                />
+                <FontRegionEditor
+                  v-model="fontsDraft.subtitle"
+                  title="副标题字体（中文 / 英文数字）"
+                  note="主标题下面的小字描述；勾选开关后改用 SITE_CONFIG.INTRO_SUBTITLE_FONT"
+                  region="subtitle"
+                  dedicated-font-family="var(--intro-subtitle-font, var(--global-font))"
+                  preview-text="一个建立于 21 世纪的小站，存活于互联网的边缘。 0123456789"
                   :disabled="saving"
                 />
                 <FontRegionEditor
                   v-model="fontsDraft.cards"
                   title="卡片字体（中文 / 英文数字）"
-                  note="主页所有卡片的名称与描述文字统一使用这套字体"
+                  note="主页所有卡片的名称与描述文字统一使用；勾选开关后改用全局 GLOBAL_FONT / 系统字体"
                   region="cards"
+                  dedicated-font-family="var(--global-font)"
                   preview-text="博客 Blog · GitHub Proxy · 个人博客，分享美好生活。 0123456789"
                   :disabled="saving"
                 />
                 <FontRegionEditor
                   v-model="fontsDraft.footer"
                   title="底部信息字体（中文 / 英文数字）"
-                  note="Footer 第一行版权/站点/作者与第二行链接；默认英文/数字使用在线 Orbitron"
+                  note="Footer 第一行与第二行链接；勾选开关后改用 SITE_CONFIG 的 FOOTER_* 专用字体（默认 brand）"
                   region="footer"
+                  dedicated-font-family="var(--footer-copyright-font, var(--global-font))"
                   preview-text="Copyright © 2025-2026 GW124.COM • Powered by Wen · 0123456789"
                   :disabled="saving"
                 />
@@ -605,7 +617,7 @@ function restoreBundled() {
   errorMessages.value = [];
   if (activeTab.value === 'fonts') {
     fontsDraft.value = cloneSiteFonts(bundledFontSettings);
-    notice.value = '已填入 NavHub 同款默认字体（顶部主题、卡片、底部信息均为 Noto Sans SC + Orbitron），点击「保存并发布」后才会对所有访客生效。';
+    notice.value = '已填入默认字体（顶部主题启用专用 brand 字体；副标题、卡片、底部信息为 Noto Sans SC + Orbitron），点击「保存并发布」后才会对所有访客生效。';
     return;
   }
   if (activeTab.value === 'footer') {
@@ -828,16 +840,6 @@ onUnmounted(() => {
   color: #b91c1c;
   background: rgba(220, 38, 38, 0.1);
   border: 1px solid rgba(220, 38, 38, 0.28);
-}
-
-:global(.dark) .admin-notice.success {
-  color: #86efac;
-  background: rgba(22, 163, 74, 0.14);
-}
-
-:global(.dark) .admin-notice.error {
-  color: #fca5a5;
-  background: rgba(220, 38, 38, 0.14);
 }
 
 .list-heading {

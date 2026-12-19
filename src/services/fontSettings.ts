@@ -16,13 +16,26 @@ export interface FontPairConfig {
   fontB: string;
 }
 
+export interface FontRegionConfig extends FontPairConfig {
+  /**
+   * true = 不采用这一组自定义在线字体，改用站点原有的专用字体配置：
+   * - 顶部主题：页眉 HEADER_FONT + 主标题 INTRO_TITLE_FONT（默认 brand.ttf）
+   * - 副标题：INTRO_SUBTITLE_FONT
+   * - 卡片：GLOBAL_FONT / 系统字体
+   * - Footer：FOOTER_*_FONT 专用字体（默认 brand）
+   */
+  useDedicated: boolean;
+}
+
 export interface SiteFontSettings {
-  /** 顶部主题：页眉品牌 + 首页主标题/副标题 */
-  header: FontPairConfig;
+  /** 顶部主题：页眉品牌 + 首页主标题 */
+  header: FontRegionConfig;
+  /** 副标题：主标题下方的小字描述 */
+  subtitle: FontRegionConfig;
   /** 卡片：主页所有卡片的名称与描述文字 */
-  cards: FontPairConfig;
+  cards: FontRegionConfig;
   /** 底部信息：Footer 两行全部文字 */
-  footer: FontPairConfig;
+  footer: FontRegionConfig;
 }
 
 export class FontValidationError extends Error {
@@ -77,18 +90,21 @@ const SYSTEM_FALLBACK = [
 ];
 
 export const bundledFontSettings: Readonly<SiteFontSettings> = Object.freeze({
-  header: Object.freeze({ fontA: 'Noto Sans SC', fontB: 'Orbitron' }),
-  cards: Object.freeze({ fontA: 'Noto Sans SC', fontB: 'Orbitron' }),
-  footer: Object.freeze({ fontA: 'Noto Sans SC', fontB: 'Orbitron' })
+  // 主标题在 SITE_CONFIG.INTRO_TITLE_FONT 专门配置了 brand.ttf，默认勾选“使用专用字体”恢复该字体。
+  header: Object.freeze({ fontA: 'Noto Sans SC', fontB: 'Orbitron', useDedicated: true }),
+  subtitle: Object.freeze({ fontA: 'Noto Sans SC', fontB: 'Orbitron', useDedicated: false }),
+  cards: Object.freeze({ fontA: 'Noto Sans SC', fontB: 'Orbitron', useDedicated: false }),
+  footer: Object.freeze({ fontA: 'Noto Sans SC', fontB: 'Orbitron', useDedicated: false })
 });
 
-export function cloneFontPair(value: FontPairConfig): FontPairConfig {
-  return { fontA: value.fontA, fontB: value.fontB };
+export function cloneFontPair(value: FontRegionConfig): FontRegionConfig {
+  return { fontA: value.fontA, fontB: value.fontB, useDedicated: value.useDedicated };
 }
 
 export function cloneSiteFonts(value: SiteFontSettings): SiteFontSettings {
   return {
     header: cloneFontPair(value.header),
+    subtitle: cloneFontPair(value.subtitle),
     cards: cloneFontPair(value.cards),
     footer: cloneFontPair(value.footer)
   };
@@ -159,15 +175,26 @@ function normalizeFontValue(raw: unknown, label: string, issues: string[]): stri
   return '';
 }
 
-function normalizePair(raw: unknown, label: string, issues: string[]): FontPairConfig {
+function normalizeRegion(
+  raw: unknown,
+  label: string,
+  issues: string[],
+  defaultUseDedicated: boolean
+): FontRegionConfig {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     issues.push(`${label}：字体配置格式无效`);
-    return { fontA: '', fontB: '' };
+    return { fontA: '', fontB: '', useDedicated: defaultUseDedicated };
   }
   const item = raw as Record<string, unknown>;
+  let useDedicated = defaultUseDedicated;
+  if (typeof item.useDedicated !== 'undefined') {
+    if (typeof item.useDedicated === 'boolean') useDedicated = item.useDedicated;
+    else issues.push(`${label}：专用字体开关必须是布尔值`);
+  }
   return {
     fontA: normalizeFontValue(item.fontA, `${label}中文/主字体`, issues),
-    fontB: normalizeFontValue(item.fontB, `${label}英文数字字体`, issues)
+    fontB: normalizeFontValue(item.fontB, `${label}英文数字字体`, issues),
+    useDedicated
   };
 }
 
@@ -187,10 +214,26 @@ export function validateAndNormalizeFonts(input: unknown): SiteFontSettings {
     cardsInput = legacyContent.site ?? legacyContent.category;
   }
 
+  // 主标题的专用字体来自 SITE_CONFIG.INTRO_TITLE_FONT（brand.ttf）：旧文档没有开关时默认启用专用字体。
+  const header = normalizeRegion(raw.header, '顶部主题字体', issues, true);
+
+  // 旧版只有 header/cards/footer：副标题曾跟随顶部主题，旧文档自动把原 header 在线字体迁移为副标题字体。
+  let subtitleInput: unknown = raw.subtitle;
+  if (typeof subtitleInput === 'undefined') {
+    if (raw.header && typeof raw.header === 'object' && !Array.isArray(raw.header)) {
+      subtitleInput = { ...(raw.header as Record<string, unknown>), useDedicated: false };
+    } else {
+      subtitleInput = { fontA: 'Noto Sans SC', fontB: 'Orbitron', useDedicated: false };
+    }
+  }
+
+  // 旧文档的 header 没有 useDedicated 字段时默认 true；但如果之前显式保存过在线 header，旧文档里没有布尔值可区分。
+  // 新发布的文档总会带 useDedicated，因此此处只影响升级前的旧文档，并恢复用户主标题的 brand.ttf。
   const normalized: SiteFontSettings = {
-    header: normalizePair(raw.header, '顶部主题字体', issues),
-    cards: normalizePair(cardsInput, '卡片字体', issues),
-    footer: normalizePair(raw.footer, '底部信息 / Footer 字体', issues)
+    header,
+    subtitle: normalizeRegion(subtitleInput, '副标题字体', issues, false),
+    cards: normalizeRegion(cardsInput, '卡片字体', issues, false),
+    footer: normalizeRegion(raw.footer, '底部信息 / Footer 字体', issues, false)
   };
 
   if (issues.length > 0) throw new FontValidationError(issues);
@@ -299,6 +342,8 @@ export function preloadSiteFonts(fonts: SiteFontSettings) {
   if (typeof document === 'undefined') return;
   ensureFontLoaded(fonts.header.fontA, 'header', 'a');
   ensureFontLoaded(fonts.header.fontB, 'header', 'b');
+  ensureFontLoaded(fonts.subtitle.fontA, 'subtitle', 'a');
+  ensureFontLoaded(fonts.subtitle.fontB, 'subtitle', 'b');
   ensureFontLoaded(fonts.cards.fontA, 'cards', 'a');
   ensureFontLoaded(fonts.cards.fontB, 'cards', 'b');
   ensureFontLoaded(fonts.footer.fontA, 'footer', 'a');
@@ -310,9 +355,30 @@ export function applySiteFonts(fonts: SiteFontSettings) {
   if (typeof document === 'undefined') return;
   preloadSiteFonts(fonts);
   const root = document.documentElement.style;
-  root.setProperty('--header-font-family', buildFontFamilyStack(fonts.header.fontA, fonts.header.fontB, 'header'));
-  root.setProperty('--card-font-family', buildFontFamilyStack(fonts.cards.fontA, fonts.cards.fontB, 'cards'));
-  root.setProperty('--footer-font-family', buildFontFamilyStack(fonts.footer.fontA, fonts.footer.fontB, 'footer'));
+  const headerOnline = buildFontFamilyStack(fonts.header.fontA, fonts.header.fontB, 'header');
+  const subtitleOnline = buildFontFamilyStack(fonts.subtitle.fontA, fonts.subtitle.fontB, 'subtitle');
+  const cardsOnline = buildFontFamilyStack(fonts.cards.fontA, fonts.cards.fontB, 'cards');
+  const footerOnline = buildFontFamilyStack(fonts.footer.fontA, fonts.footer.fontB, 'footer');
+
+  // 每一组字体都有“使用专用字体（不采用自定义在线字体）”开关：
+  // 勾选后引用 main.ts 从 SITE_CONFIG / public/fonts 加载的原有专用字体变量。
+  root.setProperty(
+    '--header-font-family',
+    fonts.header.useDedicated ? 'var(--header-font, var(--global-font))' : headerOnline
+  );
+  root.setProperty(
+    '--intro-title-resolved-font',
+    fonts.header.useDedicated ? 'var(--intro-title-font, var(--global-font))' : headerOnline
+  );
+  root.setProperty(
+    '--subtitle-font-family',
+    fonts.subtitle.useDedicated ? 'var(--intro-subtitle-font, var(--global-font))' : subtitleOnline
+  );
+  root.setProperty('--card-font-family', fonts.cards.useDedicated ? 'var(--global-font)' : cardsOnline);
+  root.setProperty(
+    '--footer-font-family',
+    fonts.footer.useDedicated ? 'var(--footer-copyright-font, var(--global-font))' : footerOnline
+  );
   // 清除旧版可能残留的区域变量，避免旧预览值影响新三区域字体体系
   root.removeProperty('--content-category-font-family');
   root.removeProperty('--content-site-font-family');

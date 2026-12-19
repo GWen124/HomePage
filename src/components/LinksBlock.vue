@@ -35,11 +35,16 @@
                 rel="noopener noreferrer"
                 @click="handleCardClick"
               >
-                <Icon size="35">
-                  <component :is="resolveCardIcon(item.icon)" />
-                </Icon>
+                <span class="link-card-icon" aria-hidden="true">
+                  <Icon size="24">
+                    <component :is="resolveCardIcon(item.icon)" />
+                  </Icon>
+                </span>
                 <h3>{{ item.name }}</h3>
                 <p>{{ item.description }}</p>
+                <span class="link-card-arrow" aria-hidden="true">
+                  <Icon size="12"><ExternalLinkAlt /></Icon>
+                </span>
               </a>
             </template>
           </div>
@@ -50,6 +55,16 @@
 
       <nav v-if="totalPages > 1" class="links-dots" aria-label="链接分页">
         <button
+          type="button"
+          class="page-arrow"
+          :disabled="page === 0"
+          aria-label="上一页"
+          title="上一页"
+          @click="go(page - 1)"
+        >
+          <Icon size="16"><ChevronLeft /></Icon>
+        </button>
+        <button
           v-for="n in totalPages"
           :key="n"
           type="button"
@@ -59,6 +74,16 @@
           :aria-current="n - 1 === page ? 'page' : undefined"
           @click="go(n - 1)"
         ></button>
+        <button
+          type="button"
+          class="page-arrow"
+          :disabled="page === totalPages - 1"
+          aria-label="下一页"
+          title="下一页"
+          @click="go(page + 1)"
+        >
+          <Icon size="16"><ChevronRight /></Icon>
+        </button>
       </nav>
     </div>
   </section>
@@ -70,6 +95,7 @@ import { Icon } from '@vicons/utils';
 import { cardsState, type SiteLinkItem } from '../services/cards';
 import { isAdmin } from '../services/auth';
 import { resolveCardIcon } from '../utils/cardIcons';
+import { ChevronLeft, ChevronRight, ExternalLinkAlt } from '@vicons/fa';
 
 type LinkItem = SiteLinkItem & { isPlaceholder?: boolean };
 type Layout = { columns: number; pageSize: number };
@@ -395,13 +421,15 @@ onUnmounted(() => {
 }
 
 .link-card {
+  position: relative;
   box-sizing: border-box;
   width: 100%;
-  min-height: 120px;
-  padding: 24px 20px;
+  min-height: 146px;
+  padding: 24px 22px;
   border: 1px solid var(--card-border);
-  border-radius: 16px;
-  background: var(--card-bg);
+  border-radius: 18px;
+  background-color: var(--card-bg);
+  background-image: var(--card-sheen);
   box-shadow: var(--shadow);
   color: var(--text-color);
   text-align: center;
@@ -411,7 +439,51 @@ onUnmounted(() => {
   justify-content: center;
   align-items: center;
   cursor: pointer;
-  transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.3s ease, box-shadow 0.3s ease;
+  overflow: hidden;
+  transition: border-color 0.25s ease, transform 0.3s ease, box-shadow 0.3s ease, background-color 0.25s ease;
+}
+
+.link-card-icon {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-strong, var(--accent, var(--text-color)));
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  border-radius: 14px;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: transform 0.28s ease, background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease, box-shadow 0.28s ease;
+}
+
+.link-card-icon :deep(svg) {
+  width: 24px;
+  height: 24px;
+}
+
+.link-card-arrow {
+  position: absolute;
+  top: 13px;
+  right: 13px;
+  width: 25px;
+  height: 25px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--accent-strong, var(--text-color));
+  background: var(--accent-soft);
+  border-radius: 999px;
+  opacity: 0;
+  transform: translate(-4px, 4px);
+  transition: opacity 0.25s ease, transform 0.25s ease, background-color 0.25s ease;
+}
+
+.link-card:hover .link-card-arrow,
+.link-card:focus-visible .link-card-arrow {
+  opacity: 1;
+  transform: translate(0, 0);
 }
 
 .link-card.is-placeholder {
@@ -420,12 +492,12 @@ onUnmounted(() => {
 }
 
 .link-card:focus-visible {
-  outline: 2px solid var(--text-color);
+  outline: 2px solid var(--accent, var(--text-color));
   outline-offset: 3px;
 }
 
 .link-card h3 {
-  margin: 8px 0 6px;
+  margin: 10px 0 5px;
   font-family: var(--card-font-family, var(--global-font));
   font-size: 18px;
   font-weight: 700;
@@ -438,7 +510,7 @@ onUnmounted(() => {
   margin: 0;
   font-family: var(--card-font-family, var(--global-font));
   font-size: 14px;
-  line-height: 1.4;
+  line-height: 1.55;
   color: var(--text-muted);
   overflow-wrap: anywhere;
 }
@@ -447,7 +519,15 @@ onUnmounted(() => {
 @media (hover: hover) and (pointer: fine) {
   .link-card:not(.is-placeholder):hover {
     transform: translateY(-4px);
-    background: var(--bg-color);
+    border-color: var(--accent-border);
+    box-shadow: var(--shadow-hover);
+  }
+
+  .link-card:not(.is-placeholder):hover .link-card-icon {
+    transform: translateY(-1px) scale(1.04);
+    color: var(--accent-contrast);
+    background: var(--accent-strong);
+    border-color: transparent;
   }
 }
 
@@ -462,7 +542,7 @@ onUnmounted(() => {
   display: flex;
   justify-content: center;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   margin-top: 15px;
   margin-bottom: 80px;
   position: relative;
@@ -473,8 +553,8 @@ onUnmounted(() => {
   appearance: none;
   -webkit-appearance: none;
   position: relative;
-  width: 15px;
-  height: 24px;
+  width: 16px;
+  height: 28px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -488,29 +568,93 @@ onUnmounted(() => {
   left: 0;
   top: 50%;
   width: 100%;
-  height: 5px;
-  border-radius: 2.5px;
+  height: 6px;
+  border-radius: 999px;
   background: var(--text-muted);
+  opacity: 0.42;
   transform: translateY(-50%);
-  transition: background 0.25s ease;
+  transition: background 0.25s ease, opacity 0.25s ease, box-shadow 0.25s ease;
+}
+
+.links-dots .dot:hover::before {
+  opacity: 0.8;
 }
 
 .links-dots .dot:hover {
-  transform: scale(1.25);
+  transform: scale(1.15);
 }
 
 .links-dots .dot.active {
-  width: 20px;
+  width: 26px;
 }
 
 .links-dots .dot.active::before {
-  background: var(--text-color);
+  background: var(--accent, var(--text-color));
+  opacity: 1;
+  box-shadow: 0 0 12px var(--accent-border, rgba(56, 189, 248, 0.3));
 }
 
 .links-dots .dot:focus-visible {
-  outline: 2px solid var(--text-color);
+  outline: 2px solid var(--accent, var(--text-color));
   outline-offset: 2px;
-  border-radius: 3px;
+  border-radius: 999px;
+}
+
+.page-arrow {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: var(--text-muted);
+  background: var(--surface-soft, transparent);
+  border: 1px solid var(--border-color);
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease, background-color 0.2s ease, transform 0.2s ease, opacity 0.2s ease;
+}
+
+.page-arrow:hover:not(:disabled) {
+  color: var(--accent-strong, var(--accent, var(--text-color)));
+  border-color: var(--accent-border, var(--accent));
+  background: var(--accent-soft);
+  transform: scale(1.06);
+}
+
+.page-arrow:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.page-arrow:focus-visible {
+  outline: 2px solid var(--accent, var(--text-color));
+  outline-offset: 2px;
+}
+
+.page-arrow:disabled {
+  opacity: 0.28;
+  cursor: default;
+}
+
+/* 响应式下保持新的强调色分页样式 */
+@media (max-width: 1024px) and (min-width: 769px) {
+  .links-dots .dot::before { height: 5px; }
+  .links-dots .dot.active { width: 22px; }
+}
+
+@media (max-width: 768px) {
+  .links-dots .dot::before { height: 5px; }
+  .links-dots .dot.active { width: 20px; }
+  .page-arrow { width: 28px; height: 28px; }
+}
+
+@media (max-width: 480px) {
+  .links-dots .dot::before { height: 5px; }
+  .links-dots .dot.active { width: 19px; }
+  .page-arrow { width: 28px; height: 28px; }
 }
 
 /* 平板及以下：页面允许纵向滚动，卡片只调整尺寸，不在 CSS 里写死分页列数 */
@@ -622,5 +766,64 @@ onUnmounted(() => {
   .links-dots .dot.active {
     width: 16px;
   }
+}
+
+/* 卡片细节的移动端适配（覆盖上文旧尺寸） */
+@media (max-width: 768px) {
+  .link-card {
+    min-height: 136px;
+  }
+
+  .link-card-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 13px;
+  }
+
+  .link-card-icon :deep(svg) {
+    width: 22px;
+    height: 22px;
+  }
+
+  .link-card p {
+    line-height: 1.55;
+  }
+}
+
+@media (max-width: 480px) {
+  .link-card {
+    min-height: 126px;
+    padding: 18px 20px;
+  }
+
+  .link-card p {
+    font-size: 13px;
+  }
+
+  .link-card-arrow {
+    top: 10px;
+    right: 10px;
+    width: 23px;
+    height: 23px;
+  }
+}
+
+/* 最终覆盖旧响应式分页尺寸，保持更清晰的大点击区与圆角强调胶囊 */
+@media (max-width: 1024px) and (min-width: 769px) {
+  .links-dots .dot { width: 13px; }
+  .links-dots .dot::before { height: 5px; }
+  .links-dots .dot.active { width: 22px; }
+}
+
+@media (max-width: 768px) and (min-width: 481px) {
+  .links-dots .dot { width: 14px; }
+  .links-dots .dot::before { height: 5px; }
+  .links-dots .dot.active { width: 21px; }
+}
+
+@media (max-width: 480px) {
+  .links-dots .dot { width: 14px; }
+  .links-dots .dot::before { height: 5px; }
+  .links-dots .dot.active { width: 20px; }
 }
 </style>

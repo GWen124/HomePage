@@ -20,24 +20,50 @@
 /* ==================== 主题颜色 ==================== */
 :root {
   color-scheme: light;
-  --bg-color: #ffffff;
-  --text-color: #222222;
-  --text-muted: #666666;
-  --border-color: #e5e5e5;
+  --bg-color: #f5f8fc;
+  --text-color: #1b2433;
+  --text-muted: #647084;
+  --border-color: #dfe6f0;
   --card-bg: #ffffff;
-  --card-border: rgba(0, 0, 0, 0.10);
-  --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.8), inset 0 -2px 4px rgba(0, 0, 0, 0.06);
+  --card-border: rgba(28, 52, 84, 0.09);
+  --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 8px 24px rgba(34, 72, 120, 0.06);
+  --shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.95), 0 16px 38px rgba(14, 116, 144, 0.13), 0 4px 12px rgba(2, 132, 199, 0.08);
+  --accent: #0ea5e9;
+  --accent-strong: #0284c7;
+  --accent-2: #6366f1;
+  --accent-soft: rgba(14, 165, 233, 0.10);
+  --accent-border: rgba(14, 165, 233, 0.30);
+  --accent-contrast: #ffffff;
+  --surface-soft: rgba(255, 255, 255, 0.68);
+  --card-sheen: linear-gradient(180deg, #ffffff 0%, #f8fbff 100%);
+  --bg-glow:
+    radial-gradient(820px 420px at 50% -8%, rgba(14, 165, 233, 0.11), transparent 70%),
+    radial-gradient(620px 360px at 94% 18%, rgba(129, 140, 248, 0.08), transparent 72%),
+    radial-gradient(560px 360px at 4% 94%, rgba(56, 189, 248, 0.055), transparent 72%);
 }
 
 .dark {
   color-scheme: dark;
-  --bg-color: #0a0a0a;
-  --text-color: #f5f5f5;
-  --text-muted: #888888;
-  --border-color: #333333;
-  --card-bg: #1a1a1a;
-  --card-border: rgba(255, 255, 255, 0.08);
-  --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), inset 0 -2px 4px rgba(0, 0, 0, 0.4);
+  --bg-color: #070b14;
+  --text-color: #edf3ff;
+  --text-muted: #8d9ab0;
+  --border-color: rgba(148, 163, 184, 0.18);
+  --card-bg: #101826;
+  --card-border: rgba(148, 163, 184, 0.16);
+  --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.045), 0 10px 30px rgba(0, 0, 0, 0.22);
+  --shadow-hover: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 18px 42px rgba(0, 0, 0, 0.38), 0 0 28px rgba(56, 189, 248, 0.10);
+  --accent: #38bdf8;
+  --accent-strong: #7dd3fc;
+  --accent-2: #818cf8;
+  --accent-soft: rgba(56, 189, 248, 0.12);
+  --accent-border: rgba(56, 189, 248, 0.34);
+  --accent-contrast: #06111f;
+  --surface-soft: rgba(16, 24, 38, 0.68);
+  --card-sheen: linear-gradient(180deg, rgba(255, 255, 255, 0.045) 0%, rgba(255, 255, 255, 0.008) 100%);
+  --bg-glow:
+    radial-gradient(900px 520px at 50% -12%, rgba(56, 189, 248, 0.16), transparent 72%),
+    radial-gradient(720px 480px at 94% 12%, rgba(129, 140, 248, 0.11), transparent 74%),
+    radial-gradient(680px 460px at 3% 96%, rgba(99, 102, 241, 0.08), transparent 74%);
   --footer-color: #f1f5f9;
 }
 
@@ -55,6 +81,9 @@ body {
   min-height: 100vh;
   min-height: 100dvh;
   background-color: var(--bg-color);
+  background-image: var(--bg-glow);
+  background-attachment: fixed;
+  background-repeat: no-repeat;
   color: var(--text-color);
   font-family: var(--global-font);
   transition: background-color 0.3s ease, color 0.3s ease;
@@ -73,6 +102,10 @@ body {
 }
 
 .container {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1240px;
+  margin-inline: auto;
   padding: 0 24px;
 }
 
@@ -109,7 +142,7 @@ header.site-header strong {
 }
 
 .site-intro h1 {
-  font-family: var(--header-font-family, var(--intro-title-font, var(--global-font)));
+  font-family: var(--intro-title-resolved-font, var(--header-font-family, var(--intro-title-font, var(--global-font))));
   font-size: 64px;
   font-weight: 800;
   margin: 0 0 12px;
@@ -117,7 +150,7 @@ header.site-header strong {
 }
 
 .site-intro p {
-  font-family: var(--header-font-family, var(--intro-subtitle-font, var(--global-font)));
+  font-family: var(--subtitle-font-family, var(--header-font-family, var(--intro-subtitle-font, var(--global-font))));
   font-size: 20px;
   color: var(--text-muted);
   margin: 0;
@@ -144,7 +177,7 @@ header.site-header strong {
   flex-shrink: 0;
   position: relative;
   z-index: 1000;
-  background-color: var(--bg-color);
+  background-color: transparent;
 }
 
 footer.site-footer::before {
@@ -251,4 +284,61 @@ footer.site-footer::before {
   .site-links {
     padding: 8px 0;
   }
+}
+
+/* ==================== 轻量入场动画 ==================== */
+@keyframes ui-rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+header.site-header {
+  animation: ui-rise 0.42s cubic-bezier(0.22, 0.8, 0.32, 1) both;
+}
+
+.site-intro {
+  animation: ui-rise 0.5s 0.04s cubic-bezier(0.22, 0.8, 0.32, 1) both;
+}
+
+.site-links {
+  animation: ui-rise 0.55s 0.1s cubic-bezier(0.22, 0.8, 0.32, 1) both;
+}
+
+.site-footer {
+  animation: ui-rise 0.5s 0.16s cubic-bezier(0.22, 0.8, 0.32, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  header.site-header,
+  .site-intro,
+  .site-links,
+  .site-footer {
+    animation: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* AdminPanel 深色提示条（放在全局样式中，避免 scoped :global 选择器被错误编译） */
+.dark .admin-notice.success {
+  color: #86efac;
+  background: rgba(22, 163, 74, 0.14);
+}
+
+.dark .admin-notice.error {
+  color: #fca5a5;
+  background: rgba(220, 38, 38, 0.14);
 }

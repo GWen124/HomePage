@@ -63,7 +63,7 @@
 import { computed, onMounted, onUnmounted, ref, type Component } from 'vue';
 import { SITE_CONFIG as cfg } from '../config';
 import { Icon } from '@vicons/utils';
-import { Server, Sun, Moon, Desktop } from '@vicons/fa';
+import { Server, Sun, Moon, Adjust } from '@vicons/fa';
 import { siteIcon as iconMap } from '../IconMap';
 
 type ThemeMode = 'light' | 'dark' | 'auto';
@@ -74,7 +74,7 @@ const isDropdownOpen = ref(false);
 
 const themeModes: readonly ThemeOption[] = [
   { value: 'light', label: '日间模式', icon: Sun },
-  { value: 'auto', label: '跟随系统', icon: Desktop },
+  { value: 'auto', label: '跟随系统', icon: Adjust },
   { value: 'dark', label: '夜间模式', icon: Moon }
 ];
 
@@ -132,7 +132,7 @@ const themeIcon = computed<Component>(() => {
     case 'dark':
       return Moon;
     default:
-      return Desktop;
+      return Adjust;
   }
 });
 
@@ -305,12 +305,6 @@ onUnmounted(() => {
   width: 120px;
 }
 
-/* 暗色主题按钮样式 */
-:global(.dark) .theme-menu-item {
-  background: #1f2937 !important;
-  border: none !important;
-  box-shadow: none !important;
-}
 
 .theme-menu-item {
   position: absolute;
@@ -384,33 +378,6 @@ onUnmounted(() => {
   border: none;
 }
 
-:global(.dark) .theme-menu-item {
-  color: #9ca3af !important;
-}
-
-:global(.dark) .theme-menu-item:hover {
-  background: #374151 !important;
-  color: #f3f4f6 !important;
-}
-
-:global(.dark) .theme-menu-item.is-active {
-  background: transparent !important;
-  color: #f3f4f6 !important;
-  border: none !important;
-  opacity: 1 !important;
-  transform: scale(1) translateY(0) !important;
-}
-
-/* 暗色主题样式 */
-:global(.dark) .theme-dropdown {
-  background: transparent;
-  border: none;
-}
-
-
-:global(.dark) .header-content {
-  opacity: 1 !important;
-}
 
 /* 移动端专用主题切换 */
 .mobile-theme-switcher {
@@ -443,17 +410,6 @@ onUnmounted(() => {
   transform: scale(0.95);
 }
 
-:global(.dark) .mobile-theme-btn {
-  background: #1f2937;
-  border-color: #374151;
-  color: #9ca3af;
-}
-
-:global(.dark) .mobile-theme-btn:hover {
-  background: #374151;
-  color: #f3f4f6;
-  border-color: #4b5563;
-}
 
 /* 响应式显示控制 */
 @media (max-width: 768px) {
@@ -500,5 +456,118 @@ onUnmounted(() => {
 /* 收起状态下不可见的选项不应拦截点击 */
 .theme-menu-container:not(.expanded) .theme-menu-item:not(.is-active) {
   pointer-events: none;
+}
+
+/* ==================== UI 美化：品牌胶囊与玻璃主题按钮 ==================== */
+.header-content {
+  gap: 9px;
+  padding: 4px 12px 4px 5px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  opacity: 1 !important;
+  transition: background-color 0.22s ease, border-color 0.22s ease, opacity 0.22s ease;
+}
+
+.header-content:hover {
+  opacity: 1 !important;
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+}
+
+.header-content:focus-visible {
+  outline: 2px solid var(--accent, var(--text-color));
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+
+.header-icon {
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  padding: 7px;
+  border-radius: 11px;
+  color: var(--accent-strong, var(--accent, var(--text-color))) !important;
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+  transition: transform 0.25s ease, background-color 0.25s ease, color 0.25s ease;
+}
+
+.header-content:hover .header-icon {
+  transform: rotate(-4deg) scale(1.04);
+  color: var(--accent-contrast, #fff) !important;
+  background: var(--accent-strong, var(--accent));
+}
+
+.header-content strong {
+  font-size: 20px !important;
+  letter-spacing: 0.02em;
+  color: var(--text-color) !important;
+}
+
+.theme-dropdown {
+  box-sizing: border-box;
+  height: 38px;
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  background: var(--surface-soft, transparent);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: border-color 0.22s ease, background-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.theme-dropdown:hover {
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 4px var(--accent-soft);
+}
+
+.theme-menu-container {
+  height: 36px;
+  width: 36px;
+}
+
+.theme-menu-item {
+  background: transparent !important;
+  box-shadow: none !important;
+  color: var(--text-muted) !important;
+}
+
+.theme-menu-item:hover {
+  background: var(--accent-soft) !important;
+  color: var(--accent-strong, var(--accent)) !important;
+}
+
+.theme-menu-item.is-active {
+  background: transparent !important;
+  color: var(--accent, var(--text-color)) !important;
+}
+
+.mobile-theme-btn {
+  box-sizing: border-box;
+  width: 38px;
+  height: 38px;
+  padding: 8px;
+  border-radius: 12px;
+  color: var(--accent-strong, var(--accent, var(--text-color))) !important;
+  background: var(--surface-soft, transparent) !important;
+  border: 1px solid var(--border-color) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: transform 0.22s ease, border-color 0.22s ease, background-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.mobile-theme-btn:hover {
+  color: var(--accent-strong, var(--accent)) !important;
+  background: var(--accent-soft) !important;
+  border-color: var(--accent-border) !important;
+  box-shadow: 0 0 0 4px var(--accent-soft);
+  transform: translateY(-1px);
+}
+
+.mobile-theme-btn:active {
+  transform: scale(0.95);
 }
 </style>

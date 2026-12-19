@@ -1,7 +1,7 @@
 <template>
   <footer class="site-footer">
     <div class="footer-content footer-copyright">
-      <span>
+      <span class="footer-copy-group">
         Copyright © {{ copyrightYear }}
         <a
           :href="footer.websiteUrl"
@@ -10,8 +10,8 @@
           class="clickable footer-inline-link footer-site-link"
         >{{ footer.websiteText }}</a>
       </span>
-      <span> • </span>
-      <span>
+      <span class="footer-sep" aria-hidden="true">•</span>
+      <span class="footer-power-group">
         Powered by
         <a
           href="https://github.com/GWen124/HomePage"
@@ -158,7 +158,18 @@ const copyrightYear = computed(() => {
 }
 
 .footer-copyright {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  column-gap: 7px;
+  row-gap: 2px;
   margin-bottom: 1px;
+}
+
+.footer-copy-group,
+.footer-power-group {
+  white-space: nowrap;
 }
 
 .footer-inline-link,
@@ -279,6 +290,16 @@ const copyrightYear = computed(() => {
 }
 
 @media (max-width: 480px) {
+  .footer-copyright {
+    column-gap: 0;
+    row-gap: 3px;
+    font-size: 0.84rem;
+  }
+
+  .footer-sep {
+    display: none;
+  }
+
   .footer-second-line {
     gap: 4px 12px;
   }
