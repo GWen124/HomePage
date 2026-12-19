@@ -36,7 +36,7 @@ export interface PublishedCardsDocument {
   siteLinks: SiteLinkItem[];
   /** 所有访客共享的 Footer 设置（文本、第二行链接） */
   footer: FooterSettings;
-  /** 全站字体设置（页眉/卡片名称/卡片描述/Footer/侧边栏兼容位；在线 Orbitron 等） */
+  /** 全站字体设置（顶部主题 / 卡片 / 底部信息 Footer；在线 Orbitron 等） */
   fonts: SiteFontSettings;
 }
 

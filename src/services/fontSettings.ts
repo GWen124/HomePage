@@ -17,18 +17,12 @@ export interface FontPairConfig {
 }
 
 export interface SiteFontSettings {
-  /** 页眉品牌 + 首页主/副标题 */
+  /** 顶部主题：页眉品牌 + 首页主标题/副标题 */
   header: FontPairConfig;
-  content: {
-    /** 映射到主页卡片描述（对应 NavHub 的分类标题次级文字位置） */
-    category: FontPairConfig;
-    /** 主页卡片名称 */
-    site: FontPairConfig;
-  };
-  /** Footer 两行全部文字 */
+  /** 卡片：主页所有卡片的名称与描述文字 */
+  cards: FontPairConfig;
+  /** 底部信息：Footer 两行全部文字 */
   footer: FontPairConfig;
-  /** 当前 HomePage 没有侧边栏；保留 NavHub 同字段随设置一起保存，不影响页面 */
-  sidebar: FontPairConfig;
 }
 
 export class FontValidationError extends Error {
@@ -84,13 +78,8 @@ const SYSTEM_FALLBACK = [
 
 export const bundledFontSettings: Readonly<SiteFontSettings> = Object.freeze({
   header: Object.freeze({ fontA: 'Noto Sans SC', fontB: 'Orbitron' }),
-  content: Object.freeze({
-    category: Object.freeze({ fontA: 'Noto Sans SC', fontB: 'Orbitron' }),
-    site: Object.freeze({ fontA: 'Noto Sans SC', fontB: 'Orbitron' })
-  }),
-  footer: Object.freeze({ fontA: 'Noto Sans SC', fontB: 'Orbitron' }),
-  // NavHub 默认侧边栏只强调中文字体；HomePage 无侧边栏，仅保留同结构配置
-  sidebar: Object.freeze({ fontA: 'Noto Sans SC', fontB: '' })
+  cards: Object.freeze({ fontA: 'Noto Sans SC', fontB: 'Orbitron' }),
+  footer: Object.freeze({ fontA: 'Noto Sans SC', fontB: 'Orbitron' })
 });
 
 export function cloneFontPair(value: FontPairConfig): FontPairConfig {
@@ -100,12 +89,8 @@ export function cloneFontPair(value: FontPairConfig): FontPairConfig {
 export function cloneSiteFonts(value: SiteFontSettings): SiteFontSettings {
   return {
     header: cloneFontPair(value.header),
-    content: {
-      category: cloneFontPair(value.content.category),
-      site: cloneFontPair(value.content.site)
-    },
-    footer: cloneFontPair(value.footer),
-    sidebar: cloneFontPair(value.sidebar)
+    cards: cloneFontPair(value.cards),
+    footer: cloneFontPair(value.footer)
   };
 }
 
@@ -193,20 +178,19 @@ export function validateAndNormalizeFonts(input: unknown): SiteFontSettings {
   }
   const raw = input as Record<string, unknown>;
   const issues: string[] = [];
-  const content = raw.content;
-  if (!content || typeof content !== 'object' || Array.isArray(content)) {
-    throw new FontValidationError(['字体设置缺少内容区配置']);
+
+  // 新结构只有 header / cards / footer。兼容读取旧结构中 fonts.content.site（卡片名称）作为卡片字体；
+  // 旧 content.category 与 sidebar 不再保留，HomePage 没有侧边栏，也不再把卡片拆成两套字体。
+  let cardsInput: unknown = raw.cards;
+  if (typeof cardsInput === 'undefined' && raw.content && typeof raw.content === 'object' && !Array.isArray(raw.content)) {
+    const legacyContent = raw.content as Record<string, unknown>;
+    cardsInput = legacyContent.site ?? legacyContent.category;
   }
-  const contentRaw = content as Record<string, unknown>;
 
   const normalized: SiteFontSettings = {
-    header: normalizePair(raw.header, '页面标题字体', issues),
-    content: {
-      category: normalizePair(contentRaw.category, '卡片描述 / 分类标题字体', issues),
-      site: normalizePair(contentRaw.site, '卡片名称 / 网站名称字体', issues)
-    },
-    footer: normalizePair(raw.footer, 'Footer 字体', issues),
-    sidebar: normalizePair(raw.sidebar, '侧边栏字体', issues)
+    header: normalizePair(raw.header, '顶部主题字体', issues),
+    cards: normalizePair(cardsInput, '卡片字体', issues),
+    footer: normalizePair(raw.footer, '底部信息 / Footer 字体', issues)
   };
 
   if (issues.length > 0) throw new FontValidationError(issues);
@@ -315,14 +299,10 @@ export function preloadSiteFonts(fonts: SiteFontSettings) {
   if (typeof document === 'undefined') return;
   ensureFontLoaded(fonts.header.fontA, 'header', 'a');
   ensureFontLoaded(fonts.header.fontB, 'header', 'b');
-  ensureFontLoaded(fonts.content.category.fontA, 'category', 'a');
-  ensureFontLoaded(fonts.content.category.fontB, 'category', 'b');
-  ensureFontLoaded(fonts.content.site.fontA, 'site', 'a');
-  ensureFontLoaded(fonts.content.site.fontB, 'site', 'b');
+  ensureFontLoaded(fonts.cards.fontA, 'cards', 'a');
+  ensureFontLoaded(fonts.cards.fontB, 'cards', 'b');
   ensureFontLoaded(fonts.footer.fontA, 'footer', 'a');
   ensureFontLoaded(fonts.footer.fontB, 'footer', 'b');
-  ensureFontLoaded(fonts.sidebar.fontA, 'sidebar', 'a');
-  ensureFontLoaded(fonts.sidebar.fontB, 'sidebar', 'b');
 }
 
 /** 应用全部区域的字体 CSS 变量（主站启动/发布成功后调用；设置面板“立即预览”也调用） */
@@ -331,8 +311,10 @@ export function applySiteFonts(fonts: SiteFontSettings) {
   preloadSiteFonts(fonts);
   const root = document.documentElement.style;
   root.setProperty('--header-font-family', buildFontFamilyStack(fonts.header.fontA, fonts.header.fontB, 'header'));
-  root.setProperty('--content-category-font-family', buildFontFamilyStack(fonts.content.category.fontA, fonts.content.category.fontB, 'category'));
-  root.setProperty('--content-site-font-family', buildFontFamilyStack(fonts.content.site.fontA, fonts.content.site.fontB, 'site'));
+  root.setProperty('--card-font-family', buildFontFamilyStack(fonts.cards.fontA, fonts.cards.fontB, 'cards'));
   root.setProperty('--footer-font-family', buildFontFamilyStack(fonts.footer.fontA, fonts.footer.fontB, 'footer'));
-  root.setProperty('--sidebar-font-family', buildFontFamilyStack(fonts.sidebar.fontA, fonts.sidebar.fontB, 'sidebar'));
+  // 清除旧版可能残留的区域变量，避免旧预览值影响新三区域字体体系
+  root.removeProperty('--content-category-font-family');
+  root.removeProperty('--content-site-font-family');
+  root.removeProperty('--sidebar-font-family');
 }

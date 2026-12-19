@@ -426,7 +426,7 @@ onUnmounted(() => {
 
 .link-card h3 {
   margin: 8px 0 6px;
-  font-family: var(--content-site-font-family, var(--global-font));
+  font-family: var(--card-font-family, var(--global-font));
   font-size: 18px;
   font-weight: 700;
   line-height: 1.3;
@@ -436,7 +436,7 @@ onUnmounted(() => {
 
 .link-card p {
   margin: 0;
-  font-family: var(--content-category-font-family, var(--global-font));
+  font-family: var(--card-font-family, var(--global-font));
   font-size: 14px;
   line-height: 1.4;
   color: var(--text-muted);

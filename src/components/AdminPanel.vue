@@ -352,7 +352,7 @@
               <div class="font-settings-head">
                 <div class="settings-card-head">
                   <h3>在线字体设置</h3>
-                  <p>照搬 NavHub 的字体配置：每个区域都可从下拉菜单选择常用 Google 在线字体，也可以直接在输入框填写自定义字体名、Google Fonts CSS 链接或 .ttf / .woff2 / .woff / .otf 字体文件直链。英文/数字字体置前，中文自动回退到中文字体。</p>
+                  <p>参照 NavHub 的字体配置方式，只保留主页实际使用的三个区域：顶部主题、卡片、底部信息。每个区域都可从下拉菜单选择常用 Google 在线字体，也可以直接填写自定义字体名、Google Fonts CSS 链接或 .ttf / .woff2 / .woff / .otf 字体文件直链。英文/数字字体置前，中文自动回退到中文字体。</p>
                 </div>
                 <button type="button" class="btn font-preview-btn" :disabled="saving" @click="previewFontsNow">
                   <Icon size="16"><Eye /></Icon>
@@ -366,41 +366,25 @@
               <div class="font-regions">
                 <FontRegionEditor
                   v-model="fontsDraft.header"
-                  title="页面标题字体（中文 / 英文数字）"
-                  note="页眉品牌、首页主标题与副标题（对应 NavHub header）"
+                  title="顶部主题字体（中文 / 英文数字）"
+                  note="页眉品牌、首页主标题与副标题"
                   region="header"
                   :disabled="saving"
                 />
                 <FontRegionEditor
-                  v-model="fontsDraft.content.category"
-                  title="分类标题字体（中文 / 英文数字）"
-                  note="HomePage 映射：主页卡片描述文字（对应 NavHub content.category）"
-                  region="category"
-                  preview-text="个人博客，分享美好生活。 Orbitron 0123456789"
-                  :disabled="saving"
-                />
-                <FontRegionEditor
-                  v-model="fontsDraft.content.site"
-                  title="网站名称字体（中文 / 英文数字）"
-                  note="主页卡片名称（对应 NavHub content.site）"
-                  region="site"
-                  preview-text="博客 Blog · GitHub Proxy 0123456789"
+                  v-model="fontsDraft.cards"
+                  title="卡片字体（中文 / 英文数字）"
+                  note="主页所有卡片的名称与描述文字统一使用这套字体"
+                  region="cards"
+                  preview-text="博客 Blog · GitHub Proxy · 个人博客，分享美好生活。 0123456789"
                   :disabled="saving"
                 />
                 <FontRegionEditor
                   v-model="fontsDraft.footer"
-                  title="底部页脚字体（中文 / 英文数字）"
+                  title="底部信息字体（中文 / 英文数字）"
                   note="Footer 第一行版权/站点/作者与第二行链接；默认英文/数字使用在线 Orbitron"
                   region="footer"
                   preview-text="Copyright © 2025-2026 GW124.COM • Powered by Wen · 0123456789"
-                  :disabled="saving"
-                />
-                <FontRegionEditor
-                  v-model="fontsDraft.sidebar"
-                  title="侧边栏字体（中文）"
-                  note="当前 HomePage 没有侧边栏；按 NavHub 同字段保留并随配置保存，不影响本页显示"
-                  region="sidebar"
-                  :show-english="false"
                   :disabled="saving"
                 />
               </div>
@@ -621,7 +605,7 @@ function restoreBundled() {
   errorMessages.value = [];
   if (activeTab.value === 'fonts') {
     fontsDraft.value = cloneSiteFonts(bundledFontSettings);
-    notice.value = '已填入 NavHub 同款默认字体（页面标题、卡片名称、卡片描述、Footer 均为 Noto Sans SC + Orbitron；侧边栏仅中文），点击「保存并发布」后才会对所有访客生效。';
+    notice.value = '已填入 NavHub 同款默认字体（顶部主题、卡片、底部信息均为 Noto Sans SC + Orbitron），点击「保存并发布」后才会对所有访客生效。';
     return;
   }
   if (activeTab.value === 'footer') {
