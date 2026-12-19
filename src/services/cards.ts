@@ -1,6 +1,7 @@
 import { reactive } from 'vue';
 import bundledLinks from '../data/siteLinks.json';
 import {
+  ADMIN_GITHUB_LOGIN,
   authState,
   getValidAccessToken,
   refreshAccessToken
@@ -62,9 +63,9 @@ const MAX_ICON_LENGTH = 100;
 const MAX_LINK_LENGTH = 2048;
 
 const CONFIGURED_GIST_ID = (import.meta.env.VITE_CARDS_GIST_ID ?? '').trim();
-const GIST_OWNER = (import.meta.env.VITE_CARDS_GIST_OWNER || import.meta.env.VITE_ADMIN_GITHUB_USER || 'GWen124')
-  .trim()
-  .replace(/^@/, '');
+// 公开/私密 Gist 的拥有者。未显式配置时使用主管理员（VITE_ADMIN_GITHUB_USER 的第一项），
+// 不能直接把可能包含多个用户名的原始变量当作 GitHub 用户名。
+const GIST_OWNER = (import.meta.env.VITE_CARDS_GIST_OWNER || ADMIN_GITHUB_LOGIN).trim().replace(/^@/, '');
 
 function cloneLinks(items: readonly SiteLinkItem[]): SiteLinkItem[] {
   return items.map((item) => ({ ...item }));

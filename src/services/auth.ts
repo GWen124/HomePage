@@ -31,10 +31,16 @@ const clientId = (import.meta.env.VITE_OAUTH_CLIENT_ID ?? '').trim();
 const workerUrl = (import.meta.env.VITE_OAUTH_WORKER_URL ?? '').trim().replace(/\/+$/, '');
 const explicitRedirectUri = (import.meta.env.VITE_OAUTH_REDIRECT_URI ?? '').trim();
 
-/** 前端只认识一个管理员，用于决定是否显示设置入口；真正的权限校验在 Cloudflare Worker。 */
-export const ADMIN_GITHUB_LOGIN = (import.meta.env.VITE_ADMIN_GITHUB_USER ?? 'GWen124')
-  .trim()
-  .replace(/^@/, '');
+/**
+ * GitHub Actions Variables 里可能配置多个管理员（英文逗号分隔，与 Worker 的 ADMIN_USERS 对应）。
+ * 但公开/私密卡片 Gist 只能由拥有它的同一个 GitHub 账号写入，因此取第一个用户名为“主管理员”：
+ * 只有主管理员会看到 Settings 并负责发布；真正的服务端白名单校验仍在 Cloudflare Worker。
+ */
+export const ADMIN_GITHUB_LOGINS: readonly string[] = (import.meta.env.VITE_ADMIN_GITHUB_USER ?? 'GWen124')
+  .split(',')
+  .map((name) => name.trim().replace(/^@/, ''))
+  .filter(Boolean);
+export const ADMIN_GITHUB_LOGIN = ADMIN_GITHUB_LOGINS[0] || 'GWen124';
 
 export const oauthConfig = {
   enabled: Boolean(clientId && workerUrl),
