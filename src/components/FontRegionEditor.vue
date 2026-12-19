@@ -232,11 +232,12 @@ function onPresetChange(
 }
 
 .dedicated-toggle input:checked + .dedicated-track {
-  background: var(--accent, #0ea5e9);
+  background: var(--accent, #222222);
 }
 
 .dedicated-toggle input:checked + .dedicated-track .dedicated-thumb {
   transform: translateX(12px);
+  background: var(--bg-color, #ffffff);
 }
 
 .dedicated-toggle input:focus-visible + .dedicated-track {

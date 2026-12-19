@@ -1451,11 +1451,12 @@ onUnmounted(() => {
 }
 
 .footer-switch-input:checked + .footer-switch-track {
-  background: #0ea5e9;
+  background: var(--text-color);
 }
 
 .footer-switch-input:checked + .footer-switch-track .footer-switch-thumb {
   transform: translateX(15px);
+  background: var(--bg-color);
 }
 
 .footer-switch-input:focus-visible + .footer-switch-track {
