@@ -33,6 +33,7 @@
                 :href="item.link"
                 target="_blank"
                 rel="noopener noreferrer"
+                draggable="false"
                 @click="handleCardClick"
               >
                 <Icon size="44">
@@ -164,6 +165,7 @@ function cancelActiveDrag() {
     activePointerId = null;
     releaseCapture(pointerId);
   }
+  activeTouchId = null;
   dragDirection = null;
   dragging.value = false;
   dx.value = 0;
@@ -199,6 +201,9 @@ const WHEEL_GESTURE_GAP = 200; // 两次滚轮手势之间超过该时间视为�
 const WHEEL_FLIP_DISTANCE = 50; // 累计横向滚动超过该值翻一页
 
 let activePointerId: number | null = null;
+// 触屏单独使用 Touch Events：iOS Safari / Android WebView 对触摸的隐式 pointer capture 行为差异较大，
+// 原生 touchmove 配合非 passive 监听和 preventDefault 更稳定。
+let activeTouchId: number | null = null;
 let dragDirection: 'horizontal' | null = null;
 let startX = 0;
 let startY = 0;
@@ -212,6 +217,8 @@ function edgeResistance(delta: number): number {
 }
 
 function handlePointerDown(event: PointerEvent) {
+  // 触摸走下方独立、稳定的 Touch Events 路径，避免各浏览器 pointer capture 实现差异。
+  if (event.pointerType === 'touch') return;
   // 只响应主键/主触点；多指时忽略后续手指。
   if (event.pointerType === 'mouse' && event.button !== 0) return;
   if (activePointerId !== null) return;
@@ -263,18 +270,7 @@ function handlePointerMove(event: PointerEvent) {
   dx.value = edgeResistance(deltaX);
 }
 
-function finishPointer(event: PointerEvent, commit: boolean) {
-  if (event.pointerId !== activePointerId) return;
-
-  const pointerId = event.pointerId;
-  const rawDelta = event.clientX - startX;
-  const elapsed = Math.max(performance.now() - dragStartedAt, 1);
-  const wasHorizontalDrag = dragDirection === 'horizontal' && dragging.value;
-
-  activePointerId = null;
-  dragDirection = null;
-  dragging.value = false;
-
+function completeDrag(rawDelta: number, elapsed: number, wasHorizontalDrag: boolean, commit: boolean) {
   if (wasHorizontalDrag) {
     suppressClickUntil = performance.now() + 300;
 
@@ -291,6 +287,21 @@ function finishPointer(event: PointerEvent, commit: boolean) {
   }
 
   dx.value = 0;
+}
+
+function finishPointer(event: PointerEvent, commit: boolean) {
+  if (event.pointerId !== activePointerId) return;
+
+  const pointerId = event.pointerId;
+  const rawDelta = event.clientX - startX;
+  const elapsed = Math.max(performance.now() - dragStartedAt, 1);
+  const wasHorizontalDrag = dragDirection === 'horizontal' && dragging.value;
+
+  activePointerId = null;
+  dragDirection = null;
+  dragging.value = false;
+
+  completeDrag(rawDelta, elapsed, wasHorizontalDrag, commit);
   releaseCapture(pointerId);
 }
 
@@ -315,6 +326,88 @@ function handleLostPointerCapture(event: PointerEvent) {
   }
 }
 
+/* ------------------------------ 触屏专用 Touch Events 滑动 ------------------------------ */
+
+function findTouch(list: TouchList, identifier: number): Touch | null {
+  for (let i = 0; i < list.length; i++) {
+    const item = list[i];
+    if (item && item.identifier === identifier) return item;
+  }
+  return null;
+}
+
+function handleTouchStart(event: TouchEvent) {
+  if (activeTouchId !== null || totalPages.value <= 1) return;
+  const touch = event.touches[0];
+  if (!touch) return;
+
+  activeTouchId = touch.identifier;
+  dragDirection = null;
+  startX = touch.clientX;
+  startY = touch.clientY;
+  dragStartedAt = performance.now();
+  dragging.value = false;
+  dx.value = 0;
+}
+
+function handleTouchMove(event: TouchEvent) {
+  if (activeTouchId === null) return;
+  const touch = findTouch(event.touches, activeTouchId);
+  if (!touch) return;
+
+  const deltaX = touch.clientX - startX;
+  const deltaY = touch.clientY - startY;
+
+  if (dragDirection === null) {
+    if (Math.abs(deltaX) < DRAG_START_DISTANCE && Math.abs(deltaY) < DRAG_START_DISTANCE) return;
+
+    // 纵向滑动完全交给浏览器原生滚动页面，不拦截、不翻页。
+    if (Math.abs(deltaY) > Math.abs(deltaX)) {
+      activeTouchId = null;
+      dragging.value = false;
+      dx.value = 0;
+      suppressClickUntil = performance.now() + 300;
+      return;
+    }
+
+    dragDirection = 'horizontal';
+    dragging.value = true;
+    dragStartedAt = performance.now();
+  }
+
+  // touchmove 监听器以 passive:false 注册，横滑时阻止页面/链接的默认拖动行为。
+  if (event.cancelable) event.preventDefault();
+  dx.value = edgeResistance(deltaX);
+}
+
+function handleTouchEnd(event: TouchEvent) {
+  if (activeTouchId === null) return;
+  const touch = findTouch(event.changedTouches, activeTouchId);
+  if (!touch) return;
+
+  const rawDelta = touch.clientX - startX;
+  const elapsed = Math.max(performance.now() - dragStartedAt, 1);
+  const wasHorizontalDrag = dragDirection === 'horizontal' && dragging.value;
+
+  activeTouchId = null;
+  dragDirection = null;
+  dragging.value = false;
+
+  // 横向滑动已经由脚本接管，阻止 touchend 再合成一次链接点击。
+  if (wasHorizontalDrag && event.cancelable) event.preventDefault();
+  completeDrag(rawDelta, elapsed, wasHorizontalDrag, true);
+}
+
+function handleTouchCancel(event: TouchEvent) {
+  if (activeTouchId === null) return;
+  if (!findTouch(event.changedTouches, activeTouchId)) return;
+
+  activeTouchId = null;
+  dragDirection = null;
+  dragging.value = false;
+  dx.value = 0;
+}
+
 function handleCardClick(event: MouseEvent) {
   // 拖拽松手后浏览器仍可能派发一次 click，这里把它吞掉，避免误开链接。
   if (dragging.value || performance.now() < suppressClickUntil) {
@@ -326,11 +419,15 @@ function handleCardClick(event: MouseEvent) {
 /* ------------------------------ 横向滚轮翻页 ------------------------------ */
 
 let wheelAccumulated = 0;
+let wheelOppositeAccumulated = 0;
 let wheelLastTime = 0;
 let wheelFiredInGesture = false;
+let wheelFiredDirection: 1 | -1 | 0 = 0;
 
 function handleWheel(event: WheelEvent) {
-  if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+  const absX = Math.abs(event.deltaX);
+  const absY = Math.abs(event.deltaY);
+  if (absX === 0 || absX < absY * 1.05) return;
 
   event.preventDefault();
   if (totalPages.value <= 1) return;
@@ -338,17 +435,34 @@ function handleWheel(event: WheelEvent) {
   const now = performance.now();
   if (now - wheelLastTime > WHEEL_GESTURE_GAP) {
     wheelAccumulated = 0;
+    wheelOppositeAccumulated = 0;
     wheelFiredInGesture = false;
+    wheelFiredDirection = 0;
   }
   wheelLastTime = now;
 
-  // 一次手势（包括触控板惯性滚动）只翻一页。
-  if (wheelFiredInGesture) return;
+  // 一次手势（包括触控板惯性滚动）只翻一页；但用户明确反向滑动时允许立刻翻回，
+  // 不必等待惯性结束或停顿超过 WHEEL_GESTURE_GAP。
+  if (wheelFiredInGesture) {
+    const dir: 1 | -1 = event.deltaX > 0 ? 1 : -1;
+    if (dir === wheelFiredDirection) {
+      wheelOppositeAccumulated = 0;
+      return;
+    }
+    wheelOppositeAccumulated += event.deltaX;
+    if (Math.abs(wheelOppositeAccumulated) < WHEEL_FLIP_DISTANCE * 1.5) return;
+    wheelFiredInGesture = false;
+    wheelFiredDirection = 0;
+    wheelAccumulated = 0;
+    wheelOppositeAccumulated = 0;
+  }
 
   wheelAccumulated += event.deltaX;
   if (Math.abs(wheelAccumulated) < WHEEL_FLIP_DISTANCE) return;
 
   wheelFiredInGesture = true;
+  wheelFiredDirection = wheelAccumulated > 0 ? 1 : -1;
+  wheelOppositeAccumulated = 0;
   if (wheelAccumulated > 0 && page.value < totalPages.value - 1) page.value++;
   else if (wheelAccumulated < 0 && page.value > 0) page.value--;
   wheelAccumulated = 0;
@@ -357,11 +471,26 @@ function handleWheel(event: WheelEvent) {
 
 onMounted(() => {
   window.addEventListener('resize', handleResize, { passive: true });
+  const el = viewport.value;
+  if (el) {
+    el.addEventListener('touchstart', handleTouchStart, { passive: true });
+    // 必须非 passive，横滑时才能 preventDefault 阻止浏览器接管手势。
+    el.addEventListener('touchmove', handleTouchMove, { passive: false });
+    el.addEventListener('touchend', handleTouchEnd, { passive: false });
+    el.addEventListener('touchcancel', handleTouchCancel, { passive: true });
+  }
 });
 
 onUnmounted(() => {
   window.removeEventListener('resize', handleResize);
   if (resizeFrame) cancelAnimationFrame(resizeFrame);
+  const el = viewport.value;
+  if (el) {
+    el.removeEventListener('touchstart', handleTouchStart);
+    el.removeEventListener('touchmove', handleTouchMove);
+    el.removeEventListener('touchend', handleTouchEnd);
+    el.removeEventListener('touchcancel', handleTouchCancel);
+  }
   cancelActiveDrag();
 });
 </script>
@@ -372,9 +501,11 @@ onUnmounted(() => {
   overflow: hidden;
   cursor: grab;
   touch-action: pan-y; /* 纵向页面滚动仍由浏览器处理，横向手势用于翻页 */
+  overscroll-behavior-x: none;
   user-select: none;
   -webkit-user-select: none;
   -webkit-user-drag: none;
+  -webkit-touch-callout: none;
 }
 
 .links-viewport.is-dragging {
