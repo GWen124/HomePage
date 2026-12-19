@@ -110,7 +110,7 @@ body {
 .container {
   box-sizing: border-box;
   width: 100%;
-  max-width: 1320px;
+  max-width: 1520px;
   margin-inline: auto;
   padding: 0 24px;
 }
