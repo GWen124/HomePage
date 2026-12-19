@@ -1,16 +1,16 @@
 <template>
   <footer class="site-footer">
-    <div class="container footer-copyright">
-      <span v-if="cfg.FOOTER_SITE">
+    <div class="footer-content footer-copyright">
+      <span>
         Copyright © {{ copyrightYear }}
         <a
-          :href="cfg.FOOTER_SITE_URL"
+          :href="footer.websiteUrl"
           target="_blank"
           rel="noopener noreferrer"
           class="clickable footer-inline-link footer-site-link"
-        >{{ cfg.FOOTER_SITE }}</a>
+        >{{ footer.websiteText }}</a>
       </span>
-      <span v-if="cfg.FOOTER_SITE"> • </span>
+      <span> • </span>
       <span>
         Powered by
         <a
@@ -23,17 +23,17 @@
     </div>
 
     <nav v-if="showSecondLine" class="footer-second-line" aria-label="页脚链接与账户">
-      <template v-if="cfg.FOOTER_SOCIAL_ENABLED">
+      <template v-if="footer.secondLineEnabled">
         <a
-          v-for="item in socials"
-          :key="item.name"
+          v-for="item in visibleFooterLinks"
+          :key="`${item.name}-${item.url}`"
           :href="item.url"
           target="_blank"
           rel="noopener noreferrer"
           class="clickable footer-link"
         >
-          <Icon size="16" class="footer-link-icon" aria-hidden="true">
-            <component :is="iconMap[item.icon] || Envelope" />
+          <Icon size="18" class="footer-link-icon" aria-hidden="true">
+            <component :is="resolveCardIcon(item.icon)" />
           </Icon>
           <span>{{ item.name }}</span>
         </a>
@@ -44,10 +44,10 @@
         v-if="isAdmin"
         type="button"
         class="footer-link footer-action"
-        title="管理主页卡片"
+        title="管理主页卡片与 Footer 设置"
         @click="showAdminPanel = true"
       >
-        <Icon size="16" class="footer-link-icon" aria-hidden="true"><Cog /></Icon>
+        <Icon size="18" class="footer-link-icon" aria-hidden="true"><Cog /></Icon>
         <span>Settings</span>
       </button>
 
@@ -59,7 +59,7 @@
         :disabled="authState.isLoading"
         @click="handleLogin"
       >
-        <Icon size="16" class="footer-link-icon" aria-hidden="true"><SignInAlt /></Icon>
+        <Icon size="18" class="footer-link-icon" aria-hidden="true"><SignInAlt /></Icon>
         <span>{{ authState.isLoading ? 'Logging in…' : 'Login' }}</span>
       </button>
 
@@ -70,7 +70,7 @@
         title="退出管理员登录"
         @click="handleLogout"
       >
-        <Icon size="16" class="footer-link-icon" aria-hidden="true"><SignOutAlt /></Icon>
+        <Icon size="18" class="footer-link-icon" aria-hidden="true"><SignOutAlt /></Icon>
         <span>Exit</span>
       </button>
     </nav>
@@ -82,11 +82,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { Icon } from '@vicons/utils';
-import { Cog, Envelope, SignInAlt, SignOutAlt } from '@vicons/fa';
+import { Cog, SignInAlt, SignOutAlt } from '@vicons/fa';
 import AdminPanel from './AdminPanel.vue';
 import { SITE_CONFIG as cfg } from '../config';
-import { siteIcon as iconMap } from '../IconMap';
-import socialLinksData from '../data/socialLinks.json';
+import { cardsState } from '../services/cards';
+import { resolveCardIcon } from '../utils/cardIcons';
 import {
   authState,
   isAdmin,
@@ -96,17 +96,16 @@ import {
   oauthConfig
 } from '../services/auth';
 
-type SocialLink = { name: string; icon: string; url: string };
-
-// 构建期静态导入：社交链接始终是公开只读内容。
-const socials: SocialLink[] = socialLinksData.map((item) => ({ ...item }));
 const showAdminPanel = ref(false);
+const footer = computed(() => cardsState.footer);
+const visibleFooterLinks = computed(() => cardsState.footer.links.filter((item) => item.enabled));
 
+// 登录/设置入口始终保留，避免在后台隐藏公开链接后管理员自己无法再次进入设置。
 const showSecondLine = computed(
   () =>
-    (cfg.FOOTER_SOCIAL_ENABLED && socials.length > 0) ||
     oauthConfig.enabled ||
-    isAuthenticated.value
+    isAuthenticated.value ||
+    (cardsState.footer.secondLineEnabled && visibleFooterLinks.value.length > 0)
 );
 
 function handleLogin() {
@@ -136,97 +135,101 @@ const copyrightYear = computed(() => {
 </script>
 
 <style scoped>
-.site-footer .footer-copyright {
-  font-family: var(--footer-copyright-font, var(--global-font));
-  font-size: 15px;
-  line-height: 1.55;
+/*
+ * Footer 视觉参照 NavHub：
+ * - 第一行版权 / 网站 / 作者，0.9rem，站点名和作者半粗
+ * - 第二行社交链接 + Settings / Login / Exit，16px 常规字重
+ * - 全 Footer 使用在线字体栈（Orbitron 英文数字优先 + Noto Sans SC 中文回退）
+ * - 居中下划线由 0 展开到 100%，细线分割 + 上下两行紧凑间距
+ */
+.site-footer {
+  color: var(--footer-color, #1e293b);
 }
 
-/* 第一行文字链接：站点名与作者各自独立的字体配置 */
-.footer-inline-link {
+.footer-content {
+  font-family: var(--footer-font-family, 'Orbitron', 'Noto Sans SC', system-ui, sans-serif);
+  font-size: 0.9rem;
+  max-width: 80vw;
+  margin: 0 auto;
+  padding: 0 24px;
+  text-align: center;
+  color: var(--footer-color, #1e293b);
+  transition: color 0.4s ease;
+}
+
+.footer-copyright {
+  margin-bottom: 1px;
+}
+
+.footer-inline-link,
+.footer-link {
   color: inherit;
   text-decoration: none;
-  font-weight: 600;
-  background-image: linear-gradient(currentColor, currentColor);
-  background-repeat: no-repeat;
-  background-position: center 100%;
-  background-size: 0% 2px;
-  transition: background-size 0.3s ease-out;
-}
-
-.footer-inline-link:hover {
-  background-size: 100% 2px;
-}
-
-.footer-inline-link:focus-visible {
-  outline: 2px solid var(--text-color);
-  outline-offset: 3px;
-  border-radius: 3px;
-}
-
-.footer-site-link {
-  font-family: var(--footer-site-font, var(--global-font));
-}
-
-.footer-powered-link {
-  font-family: var(--footer-links-font, var(--global-font));
-}
-
-/* 第二行：公开社交链接 +（仅管理员）Settings + Login/Exit */
-.footer-second-line {
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 30px;
-  margin-top: 7px;
-  color: var(--text-color);
-  font-family: var(--footer-social-font, var(--global-font));
-}
-
-.footer-link {
-  appearance: none;
-  -webkit-appearance: none;
   position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 7px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 16px;
-  font-weight: 400;
-  line-height: 1.5;
-  text-decoration: none;
-  cursor: pointer;
-  transition: opacity 0.2s ease;
+  font-family: inherit;
+  transition: color 0.4s ease;
 }
 
+.footer-inline-link {
+  font-size: inherit;
+  font-weight: 600;
+  border: 0;
+  background: transparent;
+}
+
+.footer-inline-link::after,
 .footer-link::after {
   content: '';
   position: absolute;
-  left: 50%;
   bottom: -2px;
+  left: 50%;
   width: 0;
   height: 1px;
-  background: currentColor;
+  background-color: currentColor;
+  transition: all 0.3s ease;
   transform: translateX(-50%);
-  transition: width 0.3s ease;
 }
 
+.footer-inline-link:hover::after,
+.footer-inline-link:focus-visible::after,
 .footer-link:hover::after,
 .footer-link:focus-visible::after {
   width: 100%;
 }
 
+.footer-inline-link:focus-visible,
 .footer-link:focus-visible {
-  outline: 2px solid var(--text-color);
+  outline: 2px solid var(--footer-color, currentColor);
   outline-offset: 3px;
   border-radius: 3px;
+}
+
+.footer-second-line {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+  /* 第二行与第一行使用同一套在线字体栈：Orbitron 英文/数字优先，中文回退 Noto Sans SC */
+  font-family: var(--footer-font-family, 'Orbitron', 'Noto Sans SC', system-ui, sans-serif);
+}
+
+.footer-second-line .footer-link {
+  font-size: 16px;
+  font-weight: 400;
+}
+
+.footer-link {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  cursor: pointer;
 }
 
 .footer-link:disabled {
@@ -235,12 +238,14 @@ const copyrightYear = computed(() => {
 }
 
 .footer-link-icon {
+  flex: none;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 18px;
   height: 18px;
-  flex: none;
+  margin-right: 6px;
+  font-size: 18px;
 }
 
 .footer-link-icon :deep(svg) {
@@ -249,21 +254,22 @@ const copyrightYear = computed(() => {
 }
 
 @media (max-width: 768px) {
-  .site-footer .footer-copyright {
-    font-size: 14px;
+  .footer-content {
+    padding: 0 16px;
   }
 
   .footer-second-line {
     gap: 6px 16px;
   }
 
-  .footer-link {
+  .footer-second-line .footer-link {
     font-size: 14px;
   }
 
   .footer-link-icon {
     width: 16px;
     height: 16px;
+    font-size: 16px;
   }
 
   .footer-link-icon :deep(svg) {
@@ -273,22 +279,19 @@ const copyrightYear = computed(() => {
 }
 
 @media (max-width: 480px) {
-  .site-footer .footer-copyright {
-    font-size: 13px;
-  }
-
   .footer-second-line {
     gap: 4px 12px;
   }
 
-  .footer-link {
+  .footer-second-line .footer-link {
     font-size: 12px;
-    gap: 5px;
   }
 
   .footer-link-icon {
     width: 14px;
     height: 14px;
+    font-size: 14px;
+    margin-right: 5px;
   }
 
   .footer-link-icon :deep(svg) {

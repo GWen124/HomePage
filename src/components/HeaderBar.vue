@@ -265,7 +265,7 @@ onUnmounted(() => {
   color: var(--text-color) !important;
   font-size: 18px !important;
   font-weight: 700 !important;
-  font-family: var(--header-font) !important;
+  font-family: var(--header-font-family, var(--header-font)) !important;
 }
 
 .theme-switcher {

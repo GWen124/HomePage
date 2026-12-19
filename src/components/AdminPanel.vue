@@ -4,8 +4,8 @@
       <section class="admin-panel" role="dialog" aria-modal="true" aria-labelledby="admin-title">
         <header class="admin-header">
           <div>
-            <h2 id="admin-title">主页卡片管理</h2>
-            <p class="admin-subtitle">公开卡片发布后所有访客可见；勾选「仅管理员可见」的卡片只保存在私密 Gist，访客拿不到。</p>
+            <h2 id="admin-title">主页设置</h2>
+            <p class="admin-subtitle">管理主页卡片与 Footer 展示；保存并发布后，所有访客刷新页面都会看到最新设置。</p>
           </div>
           <button ref="closeButton" type="button" class="icon-btn" aria-label="关闭设置" @click="requestClose">
             <Icon size="18"><Times /></Icon>
@@ -17,6 +17,33 @@
           <span>当前数据：{{ sourceLabel }}</span>
           <span v-if="updatedLabel"> · 最近发布：{{ updatedLabel }}</span>
           <span v-if="authState.user"> · 登录账号：@{{ authState.user.login }}</span>
+        </div>
+
+        <div class="admin-tabs" role="tablist" aria-label="设置分类">
+          <button
+            type="button"
+            role="tab"
+            class="admin-tab"
+            :class="{ active: activeTab === 'cards' }"
+            :aria-selected="activeTab === 'cards'"
+            @click="activeTab = 'cards'"
+          >卡片管理</button>
+          <button
+            type="button"
+            role="tab"
+            class="admin-tab"
+            :class="{ active: activeTab === 'footer' }"
+            :aria-selected="activeTab === 'footer'"
+            @click="activeTab = 'footer'"
+          >Footer 设置</button>
+          <button
+            type="button"
+            role="tab"
+            class="admin-tab"
+            :class="{ active: activeTab === 'fonts' }"
+            :aria-selected="activeTab === 'fonts'"
+            @click="activeTab = 'fonts'"
+          >字体设置</button>
         </div>
 
         <div class="admin-body">
@@ -31,6 +58,7 @@
             </div>
           </div>
 
+          <template v-if="activeTab === 'cards'">
           <div class="list-heading">
             <div>
               <strong>卡片列表</strong>
@@ -161,11 +189,230 @@
               </div>
             </article>
           </div>
+          </template>
+
+          <div v-else-if="activeTab === 'footer'" class="footer-settings">
+            <section class="settings-card">
+              <div class="settings-card-head">
+                <h3>Footer 信息</h3>
+                <p>位于版权第一行的站点文本与链接。作者 Powered by Wen 与 NavHub 一样保持固定，不提供修改。</p>
+              </div>
+              <div class="footer-form-grid">
+                <label class="field">
+                  <span>网站文本</span>
+                  <input
+                    v-model="footerDraft.websiteText"
+                    class="control"
+                    type="text"
+                    maxlength="100"
+                    placeholder="例如：GW124.COM"
+                    autocomplete="off"
+                    :disabled="saving"
+                  />
+                </label>
+                <label class="field">
+                  <span>网站链接</span>
+                  <input
+                    v-model="footerDraft.websiteUrl"
+                    class="control"
+                    type="url"
+                    inputmode="url"
+                    maxlength="2048"
+                    placeholder="https://gw124.com/"
+                    autocomplete="off"
+                    spellcheck="false"
+                    :disabled="saving"
+                  />
+                </label>
+              </div>
+            </section>
+
+            <section class="settings-card">
+              <div class="settings-card-head">
+                <h3>Footer 第二行链接</h3>
+                <p>与 NavHub 相同：支持显示/隐藏、上移/下移、删除和修改链接，图标从内置 xicon 图标库选择。发布后所有访客都会看到更新。</p>
+              </div>
+
+              <label class="footer-line-toggle">
+                <input v-model="footerDraft.secondLineEnabled" type="checkbox" :disabled="saving" />
+                <span>显示 Footer 第二行公开链接</span>
+              </label>
+              <p class="settings-hint">关闭后只隐藏公开社交链接；未登录时的 Login 与登录后的 Settings / Exit 入口始终保留，避免管理员无法再次进入设置。</p>
+
+              <div class="footer-links-manager">
+                <div
+                  v-for="(link, index) in footerDraft.links"
+                  :key="link._key"
+                  class="footer-edit-item"
+                  :class="{ 'is-hidden-link': !link.enabled }"
+                >
+                  <div class="footer-edit-head">
+                    <div class="footer-edit-title">
+                      <span class="footer-link-index">{{ index + 1 }}</span>
+                      <span class="footer-edit-name">{{ link.name || '未命名链接' }}</span>
+                      <span v-if="!link.enabled" class="footer-hidden-badge">已隐藏</span>
+                    </div>
+                    <div class="footer-edit-controls">
+                      <label class="footer-switch-label" :title="link.enabled ? '点击在主页隐藏' : '点击在主页显示'">
+                        <input
+                          type="checkbox"
+                          class="footer-switch-input"
+                          :checked="link.enabled"
+                          :disabled="saving"
+                          @change="setFooterLinkEnabled(link, $event)"
+                        />
+                        <span class="footer-switch-track"><span class="footer-switch-thumb"></span></span>
+                        <span class="footer-switch-text">{{ link.enabled ? '显示' : '隐藏' }}</span>
+                      </label>
+                      <button
+                        type="button"
+                        class="icon-btn small"
+                        :disabled="saving || index === 0"
+                        :aria-label="`上移 Footer 第 ${index + 1} 个链接`"
+                        title="上移"
+                        @click="moveFooterLink(index, -1)"
+                      >
+                        <Icon size="15"><ArrowUp /></Icon>
+                      </button>
+                      <button
+                        type="button"
+                        class="icon-btn small"
+                        :disabled="saving || index === footerDraft.links.length - 1"
+                        :aria-label="`下移 Footer 第 ${index + 1} 个链接`"
+                        title="下移"
+                        @click="moveFooterLink(index, 1)"
+                      >
+                        <Icon size="15"><ArrowDown /></Icon>
+                      </button>
+                      <button
+                        type="button"
+                        class="icon-btn small danger"
+                        :disabled="saving"
+                        :aria-label="`删除 Footer 第 ${index + 1} 个链接`"
+                        title="删除"
+                        @click="removeFooterLink(index)"
+                      >
+                        <Icon size="15"><TrashAlt /></Icon>
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="footer-edit-fields">
+                    <label class="field">
+                      <span>名称</span>
+                      <input
+                        v-model="link.name"
+                        class="control"
+                        type="text"
+                        maxlength="100"
+                        placeholder="例如：Github"
+                        autocomplete="off"
+                        :disabled="saving"
+                      />
+                    </label>
+                    <label class="field">
+                      <span>URL</span>
+                      <input
+                        v-model="link.url"
+                        class="control"
+                        type="text"
+                        inputmode="url"
+                        maxlength="2048"
+                        placeholder="https://example.com/ 或 mailto:name@example.com"
+                        autocomplete="off"
+                        spellcheck="false"
+                        :disabled="saving"
+                      />
+                    </label>
+                    <div class="field">
+                      <span>图标（xicon）</span>
+                      <IconPicker v-model="link.icon" :disabled="saving" />
+                    </div>
+                  </div>
+                </div>
+
+                <div v-if="footerDraft.links.length === 0" class="footer-empty">
+                  还没有 Footer 第二行链接，点击下方按钮添加。
+                </div>
+                <button
+                  type="button"
+                  class="btn btn-add footer-add-btn"
+                  :disabled="saving || footerDraft.links.length >= 50"
+                  @click="addFooterLink"
+                >
+                  <Icon size="16"><Plus /></Icon>
+                  添加链接
+                </button>
+              </div>
+            </section>
+          </div>
+
+          <div v-else class="font-settings">
+            <section class="settings-card font-settings-card">
+              <div class="font-settings-head">
+                <div class="settings-card-head">
+                  <h3>在线字体设置</h3>
+                  <p>照搬 NavHub 的字体配置：每个区域都可从下拉菜单选择常用 Google 在线字体，也可以直接在输入框填写自定义字体名、Google Fonts CSS 链接或 .ttf / .woff2 / .woff / .otf 字体文件直链。英文/数字字体置前，中文自动回退到中文字体。</p>
+                </div>
+                <button type="button" class="btn font-preview-btn" :disabled="saving" @click="previewFontsNow">
+                  <Icon size="16"><Eye /></Icon>
+                  立即预览字体
+                </button>
+              </div>
+              <p class="settings-hint font-settings-tip">
+                「立即预览」只在当前浏览器临时应用，方便查看效果；点击底部「保存并发布」后才会写入公开配置，所有访客刷新都会使用新字体。关闭面板或撤销修改会恢复已发布字体。
+              </p>
+
+              <div class="font-regions">
+                <FontRegionEditor
+                  v-model="fontsDraft.header"
+                  title="页面标题字体（中文 / 英文数字）"
+                  note="页眉品牌、首页主标题与副标题（对应 NavHub header）"
+                  region="header"
+                  :disabled="saving"
+                />
+                <FontRegionEditor
+                  v-model="fontsDraft.content.category"
+                  title="分类标题字体（中文 / 英文数字）"
+                  note="HomePage 映射：主页卡片描述文字（对应 NavHub content.category）"
+                  region="category"
+                  preview-text="个人博客，分享美好生活。 Orbitron 0123456789"
+                  :disabled="saving"
+                />
+                <FontRegionEditor
+                  v-model="fontsDraft.content.site"
+                  title="网站名称字体（中文 / 英文数字）"
+                  note="主页卡片名称（对应 NavHub content.site）"
+                  region="site"
+                  preview-text="博客 Blog · GitHub Proxy 0123456789"
+                  :disabled="saving"
+                />
+                <FontRegionEditor
+                  v-model="fontsDraft.footer"
+                  title="底部页脚字体（中文 / 英文数字）"
+                  note="Footer 第一行版权/站点/作者与第二行链接；默认英文/数字使用在线 Orbitron"
+                  region="footer"
+                  preview-text="Copyright © 2025-2026 GW124.COM • Powered by Wen · 0123456789"
+                  :disabled="saving"
+                />
+                <FontRegionEditor
+                  v-model="fontsDraft.sidebar"
+                  title="侧边栏字体（中文）"
+                  note="当前 HomePage 没有侧边栏；按 NavHub 同字段保留并随配置保存，不影响本页显示"
+                  region="sidebar"
+                  :show-english="false"
+                  :disabled="saving"
+                />
+              </div>
+            </section>
+          </div>
         </div>
 
         <footer class="admin-footer">
           <div class="footer-left">
-            <button type="button" class="btn ghost" :disabled="saving || !cardsState.adminLoaded" @click="restoreBundled">填入内置默认</button>
+            <button type="button" class="btn ghost" :disabled="saving || !cardsState.adminLoaded" @click="restoreBundled">
+              {{ activeTab === 'cards' ? '填入内置默认' : activeTab === 'footer' ? '恢复默认 Footer' : '恢复默认字体' }}
+            </button>
             <button type="button" class="btn ghost" :disabled="saving || !cardsState.adminLoaded" @click="reloadDraft">撤销修改</button>
           </div>
           <div class="footer-right">
@@ -196,6 +443,7 @@ import {
   TrashAlt
 } from '@vicons/fa';
 import IconPicker from './IconPicker.vue';
+import FontRegionEditor from './FontRegionEditor.vue';
 import { authState } from '../services/auth';
 import {
   CardsValidationError,
@@ -205,26 +453,65 @@ import {
   publishCards,
   type SiteLinkItem
 } from '../services/cards';
+import {
+  FooterValidationError,
+  bundledFooterSettings,
+  cloneFooterSettings,
+  type FooterLinkItem,
+  type FooterSettings
+} from '../services/footerSettings';
+import {
+  FontValidationError,
+  applySiteFonts,
+  bundledFontSettings,
+  cloneSiteFonts,
+  preloadSiteFonts,
+  type SiteFontSettings
+} from '../services/fontSettings';
 
 type DraftLink = SiteLinkItem & { _key: string };
+type DraftFooterLink = FooterLinkItem & { _key: string };
+type DraftFooterSettings = Omit<FooterSettings, 'links'> & { links: DraftFooterLink[] };
 
 const props = defineProps<{ open: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
 const draft = ref<DraftLink[]>([]);
+const activeTab = ref<'cards' | 'footer' | 'fonts'>('cards');
 const saving = ref(false);
 const notice = ref('');
 const errorMessages = ref<string[]>([]);
 const closeButton = ref<HTMLButtonElement | null>(null);
 
 let draftKeySeed = 0;
+let footerKeySeed = 0;
 
 function toDraft(item: SiteLinkItem): DraftLink {
   draftKeySeed += 1;
   return { ...item, _key: `draft-${draftKeySeed}` };
 }
 
+function toFooterDraft(value: FooterSettings): DraftFooterSettings {
+  const cloned = cloneFooterSettings(value);
+  return {
+    ...cloned,
+    links: cloned.links.map((link) => {
+      footerKeySeed += 1;
+      return { ...link, _key: `footer-draft-${footerKeySeed}` };
+    })
+  };
+}
+
+const footerDraft = ref<DraftFooterSettings>(toFooterDraft(bundledFooterSettings));
+const fontsDraft = ref<SiteFontSettings>(cloneSiteFonts(bundledFontSettings));
 const adminOnlyCount = computed(() => draft.value.filter((item) => item.visibility === 'admin').length);
+
+// 设置面板里切换任何字体区域时预先加载对应的在线字体（仅预览，不提前改动线上 CSS 变量）。
+watch(
+  fontsDraft,
+  (fonts) => preloadSiteFonts(fonts),
+  { deep: true, immediate: true }
+);
 
 const sourceLabel = computed(() => {
   if (cardsState.adminError && !cardsState.adminLoaded) return '管理员数据读取失败';
@@ -243,6 +530,8 @@ const updatedLabel = computed(() => {
 function resetDraft() {
   const source = cardsState.adminLinks ?? cardsState.links;
   draft.value = source.map(toDraft);
+  footerDraft.value = toFooterDraft(cardsState.footer);
+  fontsDraft.value = cloneSiteFonts(cardsState.fonts);
   notice.value = '';
   errorMessages.value = [];
 }
@@ -251,7 +540,10 @@ watch(
   () => props.open,
   async (isOpen) => {
     if (isOpen) {
+      activeTab.value = 'cards';
       draft.value = [];
+      footerDraft.value = { ...cloneFooterSettings(bundledFooterSettings), links: [] };
+      fontsDraft.value = cloneSiteFonts(bundledFontSettings);
       notice.value = '';
       errorMessages.value = [];
       document.body.style.overflow = 'hidden';
@@ -274,6 +566,8 @@ watch(
       }
     } else {
       document.body.style.overflow = '';
+      // 丢弃未保存的字体预览，恢复当前已发布的字体设置
+      applySiteFonts(cardsState.fonts);
     }
   }
 );
@@ -320,13 +614,66 @@ function moveCard(index: number, offset: -1 | 1) {
 
 function reloadDraft() {
   resetDraft();
-  notice.value = '已恢复为当前页面正在使用的卡片。';
+  notice.value = '已恢复为当前页面正在使用的设置，未保存的修改已丢弃。';
 }
 
 function restoreBundled() {
-  draft.value = bundledSiteLinks.map(toDraft);
   errorMessages.value = [];
+  if (activeTab.value === 'fonts') {
+    fontsDraft.value = cloneSiteFonts(bundledFontSettings);
+    notice.value = '已填入 NavHub 同款默认字体（页面标题、卡片名称、卡片描述、Footer 均为 Noto Sans SC + Orbitron；侧边栏仅中文），点击「保存并发布」后才会对所有访客生效。';
+    return;
+  }
+  if (activeTab.value === 'footer') {
+    footerDraft.value = toFooterDraft(bundledFooterSettings);
+    notice.value = '已填入内置默认 Footer（Orbitron + Noto Sans SC、默认站点文本与社交链接），点击「保存并发布」后才会对所有访客生效。';
+    return;
+  }
+  draft.value = bundledSiteLinks.map(toDraft);
   notice.value = '已填入内置默认卡片，点击「保存并发布」后所有访客才会看到这次修改。';
+}
+
+function previewFontsNow() {
+  applySiteFonts(fontsDraft.value);
+  errorMessages.value = [];
+  notice.value = '已在当前页面临时预览字体效果（尚未发布，访客看不到；关闭或撤销会恢复已发布字体）。确认效果后请点击「保存并发布」。';
+}
+
+/* ------------------------------ Footer 设置草稿操作 ------------------------------ */
+
+function setFooterLinkEnabled(link: DraftFooterLink, event: Event) {
+  link.enabled = (event.target as HTMLInputElement).checked;
+  notice.value = '';
+  errorMessages.value = [];
+}
+
+function addFooterLink() {
+  if (footerDraft.value.links.length >= 50) return;
+  footerKeySeed += 1;
+  footerDraft.value.links.push({
+    _key: `footer-draft-${footerKeySeed}`,
+    name: '',
+    url: 'https://',
+    icon: 'Link',
+    enabled: true
+  });
+  notice.value = '';
+  errorMessages.value = [];
+}
+
+function removeFooterLink(index: number) {
+  footerDraft.value.links.splice(index, 1);
+  notice.value = '';
+  errorMessages.value = [];
+}
+
+function moveFooterLink(index: number, offset: -1 | 1) {
+  const target = index + offset;
+  if (target < 0 || target >= footerDraft.value.links.length) return;
+  const [item] = footerDraft.value.links.splice(index, 1);
+  if (item) footerDraft.value.links.splice(target, 0, item);
+  notice.value = '';
+  errorMessages.value = [];
 }
 
 async function save() {
@@ -338,16 +685,24 @@ async function save() {
   try {
     const adminCount = draft.value.filter((item) => item.visibility === 'admin').length;
     const totalCount = draft.value.length;
-    const result = await publishCards(draft.value);
+    const result = await publishCards(draft.value, footerDraft.value, fontsDraft.value);
     draft.value = result.adminLinks.map(toDraft);
+    footerDraft.value = toFooterDraft(result.footer);
+    fontsDraft.value = cloneSiteFonts(result.fonts);
     notice.value =
-      `发布成功：共 ${totalCount} 张卡片，其中 ${totalCount - adminCount} 张所有访客可见，${adminCount} 张仅管理员可见。` +
-      '公开页面读取的是公开 Gist，私密卡片不会进入访客可读的数据；所有访客刷新后即可看到最新公开卡片。';
+      `发布成功：共 ${totalCount} 张卡片（${totalCount - adminCount} 张公开、${adminCount} 张仅管理员可见）。` +
+      `Footer 已同步：${result.footer.links.length} 个第二行链接；字体设置已同步（Footer 英文/数字：${result.fonts.footer.fontB || '跟随中文/系统'}）。` +
+      '所有访客刷新后即可看到最新公开内容。';
   } catch (error) {
-    errorMessages.value =
-      error instanceof CardsValidationError
-        ? [...error.issues]
-        : [error instanceof Error ? error.message : '发布失败，请稍后重试'];
+    if (
+      error instanceof CardsValidationError ||
+      error instanceof FooterValidationError ||
+      error instanceof FontValidationError
+    ) {
+      errorMessages.value = [...error.issues];
+    } else {
+      errorMessages.value = [error instanceof Error ? error.message : '发布失败，请稍后重试'];
+    }
   } finally {
     saving.value = false;
   }
@@ -367,6 +722,7 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('keydown', handleKeydown);
   document.body.style.overflow = '';
+  applySiteFonts(cardsState.fonts);
 });
 </script>
 
@@ -833,6 +1189,381 @@ onUnmounted(() => {
 
   .footer-right .btn {
     flex: 1;
+  }
+}
+
+/* ==================== 设置分类 Tabs ==================== */
+.admin-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 24px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.admin-tab {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0 0 -1px;
+  padding: 10px 14px;
+  color: var(--text-muted);
+  background: transparent;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.2s ease, border-color 0.2s ease;
+}
+
+.admin-tab:hover {
+  color: var(--text-color);
+}
+
+.admin-tab.active {
+  color: var(--text-color);
+  border-bottom-color: var(--text-color);
+}
+
+.admin-tab:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: -3px;
+  border-radius: 6px;
+}
+
+/* ==================== Footer 设置 ==================== */
+.footer-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.settings-card {
+  padding: 16px;
+  background: var(--bg-color);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+}
+
+.settings-card-head h3 {
+  margin: 0;
+  color: var(--text-color);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.settings-card-head p {
+  margin: 5px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.footer-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+  margin-top: 14px;
+}
+
+.select-control {
+  appearance: auto;
+  -webkit-appearance: auto;
+  cursor: pointer;
+}
+
+.select-control:disabled {
+  cursor: not-allowed;
+}
+
+.font-preview {
+  margin-top: 14px;
+  padding: 14px 12px;
+  color: var(--text-color);
+  background: var(--card-bg);
+  border: 1px dashed var(--border-color);
+  border-radius: 10px;
+  text-align: center;
+  font-size: 18px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  transition: border-color 0.2s ease;
+}
+
+.font-preview span {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-muted);
+  font-size: 0.72em;
+  line-height: 1.5;
+}
+
+.footer-line-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  color: var(--text-color);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  user-select: none;
+}
+
+.footer-line-toggle input {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--text-color);
+  cursor: pointer;
+}
+
+.footer-line-toggle input:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
+}
+
+.settings-hint {
+  margin: 6px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.footer-links-manager {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 14px;
+}
+
+.footer-edit-item {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--card-bg);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  transition: opacity 0.2s ease, border-color 0.2s ease;
+}
+
+.footer-edit-item.is-hidden-link {
+  opacity: 0.56;
+  border-style: dashed;
+}
+
+.footer-edit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.footer-edit-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.footer-link-index {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.16);
+  color: var(--text-color);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.footer-edit-name {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-color);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.footer-hidden-badge {
+  padding: 2px 7px;
+  border-radius: 999px;
+  color: var(--text-muted);
+  background: rgba(128, 128, 128, 0.15);
+  border: 1px solid var(--border-color);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.footer-edit-controls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* NavHub 风格显示/隐藏开关 */
+.footer-switch-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 6px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.footer-switch-input {
+  position: absolute;
+  width: 0;
+  height: 0;
+  opacity: 0;
+}
+
+.footer-switch-track {
+  position: relative;
+  display: inline-block;
+  width: 34px;
+  height: 19px;
+  flex: none;
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.36);
+  transition: background-color 0.2s ease;
+}
+
+.footer-switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 15px;
+  height: 15px;
+  border-radius: 999px;
+  background: #f8fafc;
+  transition: transform 0.2s ease;
+}
+
+.footer-switch-input:checked + .footer-switch-track {
+  background: #0ea5e9;
+}
+
+.footer-switch-input:checked + .footer-switch-track .footer-switch-thumb {
+  transform: translateX(15px);
+}
+
+.footer-switch-input:focus-visible + .footer-switch-track {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
+}
+
+.footer-switch-input:disabled + .footer-switch-track {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.footer-switch-text {
+  min-width: 24px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.footer-edit-fields {
+  display: grid;
+  grid-template-columns: minmax(120px, 0.65fr) minmax(0, 1.3fr) minmax(170px, 0.8fr);
+  gap: 10px;
+  align-items: end;
+}
+
+.footer-edit-fields .field {
+  min-width: 0;
+}
+
+.footer-empty {
+  padding: 22px 16px;
+  color: var(--text-muted);
+  text-align: center;
+  font-size: 13px;
+  border: 1px dashed var(--border-color);
+  border-radius: 12px;
+}
+
+.footer-add-btn {
+  align-self: flex-start;
+  border-style: dashed;
+}
+
+@media (max-width: 640px) {
+  .admin-tabs {
+    padding: 0 16px;
+  }
+
+  .footer-form-grid,
+  .footer-edit-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .font-preview {
+    font-size: 15px;
+  }
+
+  .footer-edit-name {
+    max-width: 150px;
+  }
+
+  .footer-switch-label {
+    margin-right: 2px;
+  }
+
+  .footer-add-btn {
+    align-self: stretch;
+  }
+}
+
+/* ==================== 在线字体设置（NavHub 同款） ==================== */
+.font-settings-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.font-settings-head .settings-card-head {
+  flex: 1;
+  min-width: 0;
+}
+
+.font-preview-btn {
+  flex: none;
+  margin-top: 1px;
+  white-space: nowrap;
+}
+
+.font-settings-tip {
+  margin-top: 10px;
+}
+
+.font-regions {
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border-color);
+}
+
+@media (max-width: 640px) {
+  .font-settings-head {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .font-preview-btn {
+    align-self: stretch;
   }
 }
 </style>

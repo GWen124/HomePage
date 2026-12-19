@@ -9,12 +9,13 @@
 - **界面**：卡片式导航、明暗主题（日间 / 夜间 / 跟随系统）、响应式排版，内容不足一屏时撑满，超出时自然纵向滚动。
 - **交互**：鼠标、触摸、触控笔统一走 Pointer Events，横向拖拽/轻扫翻页；支持触控板横向滚动和分页按钮（可键盘操作）。
 - **类型安全**：`npm run build` 会先执行 `vue-tsc` 类型检查，再交给 Vite 构建。
-- **字体**：支持 woff2 / woff / ttf / otf；同一字体只加载一次，失败自动回退到系统字体。
+- **字体**：完整照搬 NavHub 的在线字体设置——页面标题、卡片名称、卡片描述、Footer、侧边栏（兼容字段）均支持中文/英文数字两组字体；内置 Google Fonts 预设（默认 Noto Sans SC + Orbitron），也支持自定义字体名、Google Fonts CSS 链接和 `.ttf/.woff2/.woff/.otf` 直链。
+- **Footer 设置**：后台可修改 Footer 第一行站点文本/链接、第二行链接的显示/隐藏/排序/删除/新增与 xicon 图标；保存后写入公开 Gist，所有访客共享。
 - **可访问性**：语义化按钮/导航、ARIA 标签、键盘焦点样式；主题在首屏绘制前设置，避免闪白。
 - **共享卡片数据**：公开页面从固定公开 Gist 读取管理员已发布的公开卡片，仓库内置 JSON 仅作兜底；游客无需登录。
 - **仅管理员可见卡片**：每张卡片可单独勾选可见范围；admin 卡片只存 secret Gist，访客页面不请求、不渲染、不缓存。
 - **xicon 图标库**：卡片图标选择器内置与 NavHub 同源的 224 个 xicon 图标，支持中文/英文搜索、可视化预览；同时兼容旧版 IconMap 图标。
-- **NavHub 风格 Footer**：第一行版权/站点/作者，第二行公开社交链接 +（仅管理员）`Settings` + `Login` / `Exit`。
+- **NavHub 风格 Footer**：第一行版权/站点/作者，第二行公开社交链接 +（仅管理员）`Settings` + `Login` / `Exit`；8px 紧凑留白、85% 渐隐分割线、居中下划线动画、高对比柔和白/沉稳黑配色，默认使用在线 Orbitron 英文数字 + Noto Sans SC 中文。
 
 ## 🚀 快速开始
 
@@ -55,16 +56,19 @@ HomePage/
 │   │   └── socialLinks.json     # Footer 第二行公开社交链接（只读、随构建打包）
 │   ├── services/
 │   │   ├── auth.ts              # GitHub OAuth 登录、state 校验、token 续期、管理员判定
-│   │   └── cards.ts             # 公开/私密 Gist 读取与发布、可见范围、校验、缓存
+│   │   ├── cards.ts             # 公开/私密 Gist 读取与发布、可见范围、校验、缓存
+│   │   ├── footerSettings.ts    # Footer 第一行/第二行链接设置、校验与默认值
 │   ├── utils/
 │   │   ├── xicons.ts            # NavHub 同款内置 xicon 图标库（224 个 + 中文搜索别名）
-│   │   └── cardIcons.ts         # 卡片图标解析/搜索（兼容旧 IconMap）
+│   │   ├── cardIcons.ts         # 图标解析/搜索（兼容旧 IconMap，Footer 也复用）
+│   │   └── fontSettings.ts      # NavHub 同款全站在线字体预设/直链加载/校验
 │   └── components/
 │       ├── HeaderBar.vue        # 品牌标识 + 主题切换
 │       ├── IntroBlock.vue       # 首页介绍
 │       ├── LinksBlock.vue       # 链接卡片分页 / 拖拽 / 滚轮
 │       ├── FooterBar.vue        # 版权、社交链接、Settings / Login / Exit
-│       ├── AdminPanel.vue       # 仅管理员可见的卡片管理面板
+│       ├── AdminPanel.vue       # 主页设置面板：卡片管理 / Footer 设置 / 字体设置
+│       ├── FontRegionEditor.vue # 字体区域编辑器（预设下拉 + 自定义输入 + 即时预览）
 │       └── IconPicker.vue       # xicon 图标选择弹窗（搜索 + 预览）
 ├── index.html
 ├── package.json / package-lock.json
@@ -96,7 +100,7 @@ HomePage/
 - **线上公开卡片（所有访客可见）**：管理员在 `Settings` 面板编辑并发布到公开 Gist 的 `homepage-cards.json`。这里只包含 `visibility: public` 的卡片，页面启动时匿名读取；读取成功会写入本机缓存加速下次打开。
 - **仅管理员可见卡片**：勾选后 `visibility: admin`，只写入描述为 `HomePage Private Cards` 的 secret Gist（`homepage-cards-private.json`）。访客没有 token，既发现不了也读取不到；管理员登录后首页和管理面板会额外加载并显示这些卡片。
 - **内置默认 / 兜底**：`src/data/siteLinks.json`。Gist 尚未创建、网络异常或数据非法时使用。
-- **公开社交链接**：`src/data/socialLinks.json`，显示在 Footer 第二行，始终公开且不依赖登录。
+- **Footer 设置**：第一行网站文本/链接、第二行显示开关与链接列表（名称/URL/图标/显示状态/顺序）随公开文档的 `footer` 字段发布；`src/data/socialLinks.json` 只是首次默认值。
 
 站点卡片结构：
 
@@ -126,8 +130,8 @@ HomePage/
 
 1. 管理员点击 Footer 的 `Login` → GitHub OAuth 授权。
 2. 浏览器把授权码交给 Cloudflare Worker，由 Worker 用服务端 Secret 换 token 并校验 GitHub 用户名在 `ADMIN_USERS` 白名单中。
-3. 登录后 Footer 出现 `Settings` / `Exit`；`Settings` 中新增、编辑、删除、上移/下移卡片，并在每张卡片上勾选「所有访客可见 / 仅管理员可见」，点击「保存并发布」。
-4. 前端按可见范围拆分：`public` 卡片写入固定 **public Gist**（描述 `HomePage Public Cards`、文件 `homepage-cards.json`）；完整列表（含 `admin` 卡片）写入 **secret Gist**（描述 `HomePage Private Cards`、文件 `homepage-cards-private.json`）。公开 Gist 永远不包含 `visibility=admin` 的卡片。
+3. 登录后 Footer 出现 `Settings` / `Exit`；`Settings` 面板包含「卡片管理 / Footer 设置 / 字体设置」三个标签页，修改后统一点击「保存并发布」。
+4. 前端按可见范围拆分：`public` 卡片写入固定 **public Gist**（描述 `HomePage Public Cards`、文件 `homepage-cards.json`），同一文档还保存 `footer`（Footer 文案、显示开关、第二行链接）与 `fonts`（全站字体设置）；完整列表（含 `admin` 卡片）写入 **secret Gist**（描述 `HomePage Private Cards`、文件 `homepage-cards-private.json`）。公开 Gist 永远不包含 `visibility=admin` 的卡片。
 5. 第一次保存自动创建对应 Gist，之后始终 PATCH 同一个 Gist。保存后校验公开匿名读取和私密 token 读取都已拿到新版本，才提示成功并更新当前页面。
 6. 任意访客打开站点时匿名读取公开 Gist，**不需要登录、不读取管理员的 localStorage**。localStorage 仅保存管理员自己的 token 与已发布的公开缓存，不缓存私密卡片。管理员退出后内存中的私密卡片立即清除，首页回到公开视图。
 
@@ -151,19 +155,37 @@ HomePage/
 - **卡片图标**：使用 `Settings → 图标（xicon）` 弹出选择器，内置 224 个 NavHub 同源 xicon 图标，支持中文别名搜索（如「首页」「邮箱」「音乐」「火箭」「设置」）和英文名搜索。图标数据/中文别名维护在 `src/utils/xicons.ts`，卡片图标解析和旧 `siteIcon` 兼容在 `src/utils/cardIcons.ts`。若要在库中新增图标，按 `xicons.ts` 现有写法从 `@vicons/fa` 导入并登记到 `xiconMap`、导出列表及搜索别名。
 - **品牌/页眉图标**：仍可在 `src/IconMap.ts` 的 `siteIcon` 中登记，供 `HEADER_BRAND` 使用；`IconMap.ts` 中不在 xicon 库里的旧图标也会作为卡片图标的兼容选项出现。
 
-### 自定义字体
+### Footer 设置（后台 → Footer 设置）
 
-1. 将字体文件放到 `public/fonts/`，文件名（不含扩展名）就是配置里的字体名。例如文件 `MyFont.woff2` 对应 `INTRO_TITLE_FONT: 'MyFont'`。
-2. 支持 `.woff2`、`.woff`、`.ttf`、`.otf`。同一字体有多个格式时按 `woff2 → woff → ttf → otf` 自动选用优先级最高的一个。
-3. 开发模式新增/删除字体后需重启 `npm run dev`；构建时会重新扫描 `public/fonts/` 生成清单。
-4. 字体名区分大小写。字体加载失败或字段留空时自动回退到上一级字体/系统字体，不阻塞页面。
+样式与配置项参照 NavHub，设置随公开 Gist 对所有访客生效：
 
-页脚字体优先级：
+- **Footer 信息**：修改第一行网站文本与网站链接；`Powered by Wen` 作者信息固定不可修改。
+- **第二行链接**：与 NavHub 相同的卡片式管理，可显示/隐藏、上移/下移、删除、新增；每条可设置名称、URL、图标（复用内置 224 个 xicon 图标选择器）。
+- **第二行显示开关**：关闭后只隐藏公开社交链接；`Login` / `Settings` / `Exit` 入口始终保留，避免管理员把自己锁在设置外。
+- **视觉**：按 NavHub `app-footer / footer-content / footer-second-line / footer-link` 样式实现——0.9rem 版权行、16px 链接行、半粗站点/作者链接、居中展开下划线、细线渐变分割、8px 上下留白；深色用 `#f1f5f9`，浅色用 `#1e293b`。
 
-- 版权区域：`FOOTER_COPYRIGHT_FONT` → `GLOBAL_FONT`
-- 文字链接：`FOOTER_LINKS_FONT` 优先级最高；未设置时 Powered by Wen 跟随 `FOOTER_COPYRIGHT_FONT`
-- 站点名链接：`FOOTER_LINKS_FONT` → `FOOTER_SITE_FONT` → `FOOTER_COPYRIGHT_FONT` → `GLOBAL_FONT`
-- Footer 第二行（社交链接与 Settings/Login/Exit）：`FOOTER_SOCIAL_FONT` → `GLOBAL_FONT`
+### 全站字体设置（后台 → 字体设置，NavHub 同款）
+
+完整照搬 NavHub 的在线字体设置，共五个区域，每个区域都有「中文 / 英文数字」两个字体输入：可从下拉菜单选择 Google Fonts 在线预设，也可以直接在文本框填自定义字体名或链接。
+
+| 设置区域 | 应用位置（HomePage 映射） | 默认值 |
+| --- | --- | --- |
+| 页面标题字体（NavHub `fonts.header`） | 页眉品牌文字、首页主标题、副标题 | Noto Sans SC + Orbitron |
+| 分类标题字体（`fonts.content.category`） | 主页卡片描述文字 | Noto Sans SC + Orbitron |
+| 网站名称字体（`fonts.content.site`） | 主页卡片名称 `h3` | Noto Sans SC + Orbitron |
+| 底部页脚字体（`fonts.footer`） | Footer 第一行与第二行全部链接/按钮文字 | Noto Sans SC + Orbitron |
+| 侧边栏字体（`fonts.sidebar`） | HomePage 当前没有侧边栏；保留同字段并随配置保存，不影响页面 | Noto Sans SC（仅中文） |
+
+字体规则与 NavHub 一致：
+
+1. **英文/数字字体置前**（默认 Orbitron，仅覆盖 Latin/数字字符集），中文自动回退到中文/主字体（默认 Noto Sans SC 在线可变字体），再回退系统中文字体栈，因此中英文可混排。
+2. **预设快速选择**：中文可选 Noto Sans SC / ZCOOL QingKe HuangYou / Ma Shan Zheng / LXGW WenKai TC；英文数字可选 Orbitron / Inter / Roboto / JetBrains Mono / Montserrat / Poppins。选预设会自动联网加载 Google Fonts，无需上传文件。
+3. **自定义输入**：可填本机已安装字体名、完整 Google Fonts CSS 链接（`https://fonts.googleapis.com/css2?...`），或 `.ttf` / `.woff` / `.woff2` / `.otf` 字体文件直链（运行时用 FontFace 加载）。字体配置经过字符白名单校验，拒绝引号/分号/大括号等可能注入 CSS 的内容。
+4. **立即预览字体**：面板顶部按钮，只在当前浏览器临时应用草稿字体方便查看；不会提前影响访客。关闭/撤销会恢复已发布字体，点击「保存并发布」后写入公开 Gist 的 `fonts` 字段。
+5. 默认字体在 `index.html` 预连接并加载 Orbitron + Noto Sans SC；已发布设置变化时动态加载所选 Google Fonts。若 `fonts.googleapis.com` 无法访问会自动回退系统字体，不影响页面使用。
+6. 对应的 CSS 变量：`--header-font-family`、`--content-category-font-family`、`--content-site-font-family`、`--footer-font-family`、`--sidebar-font-family`，由 `src/main.ts` 监听已发布 `fonts` 设置统一应用。
+
+> `src/config.ts` 里旧的 `HEADER_FONT`、`INTRO_*_FONT`、`FOOTER_*_FONT` 与 `public/fonts/` 自托管字体仍作为旧版兼容/底层回退保留（`GLOBAL_FONT` 仍控制系统默认字体），但后台「字体设置」中的已发布字体变量优先级更高。日常改字体请使用后台设置。
 
 ### 主题定制
 

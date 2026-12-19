@@ -13,6 +13,8 @@
   --footer-links-font: var(--global-font);
   --footer-copyright-font: var(--global-font);
   --footer-social-font: var(--global-font);
+  --footer-font-family: 'Orbitron', 'Noto Sans SC', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  --footer-color: #1e293b;
 }
 
 /* ==================== 主题颜色 ==================== */
@@ -36,6 +38,7 @@
   --card-bg: #1a1a1a;
   --card-border: rgba(255, 255, 255, 0.08);
   --shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), inset 0 -2px 4px rgba(0, 0, 0, 0.4);
+  --footer-color: #f1f5f9;
 }
 
 /* ==================== 页面基础 ==================== */
@@ -106,7 +109,7 @@ header.site-header strong {
 }
 
 .site-intro h1 {
-  font-family: var(--intro-title-font, var(--global-font));
+  font-family: var(--header-font-family, var(--intro-title-font, var(--global-font)));
   font-size: 64px;
   font-weight: 800;
   margin: 0 0 12px;
@@ -114,7 +117,7 @@ header.site-header strong {
 }
 
 .site-intro p {
-  font-family: var(--intro-subtitle-font, var(--global-font));
+  font-family: var(--header-font-family, var(--intro-subtitle-font, var(--global-font)));
   font-size: 20px;
   color: var(--text-muted);
   margin: 0;
@@ -133,9 +136,10 @@ header.site-header strong {
 
 /* ==================== Footer ==================== */
 .site-footer {
+  /* 样式参照 NavHub：8px 上下留白，文字颜色随主题使用高对比的沉稳黑/柔和白 */
   text-align: center;
-  color: var(--text-muted);
-  padding: 20px 0 10px;
+  color: var(--footer-color, #1e293b);
+  padding: 8px 0;
   margin-top: auto;
   flex-shrink: 0;
   position: relative;
@@ -145,11 +149,15 @@ header.site-header strong {
 
 footer.site-footer::before {
   content: '';
-  display: block;
-  width: 70%;
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 85%;
   height: 1px;
-  margin: 0 auto 8px;
-  background: linear-gradient(90deg, rgba(0, 0, 0, 0) 0%, var(--border-color) 12%, var(--border-color) 88%, rgba(0, 0, 0, 0) 100%);
+  background: linear-gradient(to right, transparent 0%, var(--footer-color, #1e293b) 20%, var(--footer-color, #1e293b) 80%, transparent 100%);
+  opacity: 0.55;
+  transition: background 0.4s ease, opacity 0.4s ease;
 }
 
 /* ==================== 响应式排版 ==================== */
@@ -183,10 +191,6 @@ footer.site-footer::before {
   .site-links {
     padding: 15px 0;
   }
-
-  .site-footer {
-    padding: 15px 0 10px;
-  }
 }
 
 /* 平板竖屏/小横屏 (481px - 768px) */
@@ -205,10 +209,6 @@ footer.site-footer::before {
 
   .site-links {
     padding: 12px 0;
-  }
-
-  .site-footer {
-    padding: 20px 0 15px;
   }
 }
 
@@ -230,10 +230,6 @@ footer.site-footer::before {
   .site-links {
     padding: 8px 0;
   }
-
-  .site-footer {
-    padding: 12px 0 8px;
-  }
 }
 
 /* 手机 (≤480px)，竖屏横屏统一为移动端排版 */
@@ -254,13 +250,5 @@ footer.site-footer::before {
 
   .site-links {
     padding: 8px 0;
-  }
-
-  .site-footer {
-    padding: 12px 0 8px;
-  }
-
-  footer.site-footer::before {
-    margin-bottom: 8px;
   }
 }

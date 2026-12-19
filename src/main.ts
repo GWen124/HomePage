@@ -3,7 +3,8 @@ import App from './App.vue';
 import './style.css';
 import { SITE_CONFIG } from './config';
 import { authState, initializeAuth, isAdmin } from './services/auth';
-import { clearAdminCards, loadAdminCards, loadPublishedCards } from './services/cards';
+import { cardsState, clearAdminCards, loadAdminCards, loadPublishedCards } from './services/cards';
+import { applySiteFonts } from './services/fontSettings';
 
 // 设置页面标题（index.html 中的标题是未执行 JS 时的静态回退）
 if (SITE_CONFIG.PAGE_TITLE) {
@@ -122,6 +123,10 @@ async function initializeFonts(): Promise<void> {
 
 // 启动字体加载（不阻塞首屏挂载；加载完成后替换 CSS 变量）
 void initializeFonts();
+
+// 全站字体（NavHub 同款在线字体设置）：先应用默认 Noto Sans SC + Orbitron，发布新设置后自动更新 CSS 变量。
+applySiteFonts(cardsState.fonts);
+watch(() => cardsState.fonts, (fonts) => applySiteFonts(fonts), { deep: true });
 
 createApp(App).mount('#app');
 

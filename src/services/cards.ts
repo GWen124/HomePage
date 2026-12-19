@@ -6,6 +6,18 @@ import {
   getValidAccessToken,
   refreshAccessToken
 } from './auth';
+import {
+  bundledFooterSettings,
+  cloneFooterSettings,
+  validateAndNormalizeFooterSettings,
+  type FooterSettings
+} from './footerSettings';
+import {
+  bundledFontSettings,
+  cloneSiteFonts,
+  validateAndNormalizeFonts,
+  type SiteFontSettings
+} from './fontSettings';
 
 export type CardVisibility = 'public' | 'admin';
 
@@ -22,6 +34,10 @@ export interface PublishedCardsDocument {
   version: 1;
   updatedAt: string;
   siteLinks: SiteLinkItem[];
+  /** 所有访客共享的 Footer 设置（文本、第二行链接） */
+  footer: FooterSettings;
+  /** 全站字体设置（页眉/卡片名称/卡片描述/Footer/侧边栏兼容位；在线 Orbitron 等） */
+  fonts: SiteFontSettings;
 }
 
 export type CardsSource = 'default' | 'cache' | 'published';
@@ -84,6 +100,10 @@ export const bundledSiteLinks: readonly SiteLinkItem[] = Object.freeze(
 export const cardsState = reactive({
   /** 所有访客可见的已发布公开卡片（localStorage 也只缓存这一份） */
   links: cloneLinks(bundledSiteLinks) as SiteLinkItem[],
+  /** 当前生效的 Footer 设置（来自已发布公开文档） */
+  footer: cloneFooterSettings(bundledFooterSettings),
+  /** 当前生效的全站字体设置（默认与 NavHub 一致：Noto Sans SC + Orbitron 在线字体） */
+  fonts: cloneSiteFonts(bundledFontSettings),
   source: 'default' as CardsSource,
   updatedAt: null as string | null,
   isLoading: false,
@@ -213,7 +233,23 @@ export function parsePublishedDocument(
     ? normalized
     : normalized.filter((item) => item.visibility !== 'admin');
 
-  return { version: 1, updatedAt, siteLinks };
+  let footer: FooterSettings;
+  if (!Array.isArray(input) && typeof input.footer !== 'undefined') {
+    footer = validateAndNormalizeFooterSettings(input.footer);
+  } else {
+    // 旧版公开文档 / 旧缓存没有 footer 字段：使用内置 NavHub 风格默认 Footer
+    footer = cloneFooterSettings(bundledFooterSettings);
+  }
+
+  let fonts: SiteFontSettings;
+  if (!Array.isArray(input) && typeof input.fonts !== 'undefined') {
+    fonts = validateAndNormalizeFonts(input.fonts);
+  } else {
+    // 旧版公开文档 / 旧缓存没有 fonts 字段：使用 NavHub 同款默认在线字体
+    fonts = cloneSiteFonts(bundledFontSettings);
+  }
+
+  return { version: 1, updatedAt, siteLinks, footer, fonts };
 }
 
 /* ------------------------------ 本地缓存 ------------------------------ */
@@ -281,6 +317,8 @@ function writeCachedCards(document: PublishedCardsDocument) {
 
 function applyPublishedDocument(document: PublishedCardsDocument, source: CardsSource = 'published') {
   cardsState.links = cloneLinks(document.siteLinks);
+  cardsState.footer = cloneFooterSettings(document.footer);
+  cardsState.fonts = cloneSiteFonts(document.fonts);
   cardsState.updatedAt = document.updatedAt || null;
   cardsState.source = source;
   cardsState.error = null;
@@ -712,6 +750,10 @@ export interface PublishResult {
   privateGistId: string | null;
   /** 管理员完整列表（公开 + 仅管理员可见），供面板保存成功后刷新草稿 */
   adminLinks: SiteLinkItem[];
+  /** 已发布并校验通过的 Footer 设置 */
+  footer: FooterSettings;
+  /** 已发布并校验通过的字体设置 */
+  fonts: SiteFontSettings;
 }
 
 /**
@@ -722,7 +764,7 @@ export interface PublishResult {
  * - 被标为 admin 的卡片绝不写入公开 Gist；从 admin 改回 public 后才进入公开数据
  * - 校验公开匿名读取和私密读取都已拿到新版本，成功后更新当前响应式状态
  */
-export async function publishCards(input: unknown): Promise<PublishResult> {
+export async function publishCards(input: unknown, footerInput?: unknown, fontsInput?: unknown): Promise<PublishResult> {
   if (!authState.user || !authState.accessToken) {
     throw new Error('请先使用管理员 GitHub 账号登录');
   }
@@ -731,6 +773,16 @@ export async function publishCards(input: unknown): Promise<PublishResult> {
   }
 
   const normalized = validateAndNormalizeLinks(input);
+  // footerInput 未传时保留当前已生效的 Footer 设置（兼容旧的只保存卡片调用）
+  const footerSettings =
+    typeof footerInput === 'undefined'
+      ? cloneFooterSettings(cardsState.footer)
+      : validateAndNormalizeFooterSettings(footerInput);
+  // fontsInput 未传时保留当前字体设置（兼容旧的只保存卡片/Footer 调用）
+  const fontSettings =
+    typeof fontsInput === 'undefined'
+      ? cloneSiteFonts(cardsState.fonts)
+      : validateAndNormalizeFonts(fontsInput);
   const publicLinks = normalized.filter((item) => item.visibility !== 'admin');
   const hasAdminOnlyCards = normalized.some((item) => item.visibility === 'admin');
   const login = authState.user.login;
@@ -739,12 +791,16 @@ export async function publishCards(input: unknown): Promise<PublishResult> {
   const publicDocument: PublishedCardsDocument = {
     version: 1,
     updatedAt,
-    siteLinks: publicLinks
+    siteLinks: publicLinks,
+    footer: footerSettings,
+    fonts: fontSettings
   };
   const privateDocument: PublishedCardsDocument = {
     version: 1,
     updatedAt,
-    siteLinks: normalized
+    siteLinks: normalized,
+    footer: footerSettings,
+    fonts: fontSettings
   };
   const publicContent = JSON.stringify(publicDocument, null, 2);
   const privateContent = JSON.stringify(privateDocument, null, 2);
@@ -870,6 +926,8 @@ export async function publishCards(input: unknown): Promise<PublishResult> {
     owner,
     document: verifiedPublic,
     privateGistId: verifiedPrivate ? privateGistId : null,
-    adminLinks
+    adminLinks,
+    footer: cloneFooterSettings(verifiedPublic.footer),
+    fonts: cloneSiteFonts(verifiedPublic.fonts)
   };
 }

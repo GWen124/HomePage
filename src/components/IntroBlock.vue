@@ -13,10 +13,10 @@ import { SITE_CONFIG as cfg } from '../config';
 
 <style scoped>
 .site-intro h1 {
-  font-family: var(--intro-title-font, var(--global-font));
+  font-family: var(--header-font-family, var(--intro-title-font, var(--global-font)));
 }
 
 .site-intro p {
-  font-family: var(--intro-subtitle-font, var(--global-font));
+  font-family: var(--header-font-family, var(--intro-subtitle-font, var(--global-font)));
 }
 </style>
