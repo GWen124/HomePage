@@ -4,7 +4,7 @@
       <div
         ref="viewport"
         class="links-viewport"
-        :class="{ 'is-dragging': dragging }"
+        :class="{ 'is-dragging': dragging, 'is-wheel-snapping': wheelSnapping }"
         @pointerdown="handlePointerDown"
         @pointermove="handlePointerMove"
         @pointerup="handlePointerUp"
@@ -85,6 +85,7 @@ const links = computed<readonly SiteLinkItem[]>(() =>
 const page = ref(0);
 const dx = ref(0);
 const dragging = ref(false);
+const wheelSnapping = ref(false);
 const viewport = ref<HTMLElement | null>(null);
 const viewportWidth = ref(typeof window === 'undefined' ? 1024 : window.innerWidth);
 
@@ -167,6 +168,19 @@ function cancelActiveDrag() {
   }
   activeTouchId = null;
   dragDirection = null;
+  if (wheelEndTimer !== null) {
+    window.clearTimeout(wheelEndTimer);
+    wheelEndTimer = null;
+  }
+  if (wheelSnapTimer !== null) {
+    window.clearTimeout(wheelSnapTimer);
+    wheelSnapTimer = null;
+  }
+  wheelGestureActive = false;
+  wheelSnapping.value = false;
+  wheelRawX = 0;
+  wheelPeakVelocity = 0;
+  wheelLastTime = 0;
   dragging.value = false;
   dx.value = 0;
 }
@@ -195,10 +209,8 @@ function handleResize() {
 
 /* ------------------------------ 指针拖拽翻页 ------------------------------ */
 
-// 只用 Pointer Events 一套逻辑：鼠标、触摸、触控笔走同一条路径。
+// 鼠标/触控笔走 Pointer Events，触屏走独立 Touch Events，触控板横向滚动走连续跟手 + 吸附。
 const DRAG_START_DISTANCE = 8; // 超过该位移才判定为拖拽，避免点击被吃掉
-const WHEEL_GESTURE_GAP = 200; // 两次滚轮手势之间超过该时间视为新手势
-const WHEEL_FLIP_DISTANCE = 50; // 累计横向滚动超过该值翻一页
 
 let activePointerId: number | null = null;
 // 触屏单独使用 Touch Events：iOS Safari / Android WebView 对触摸的隐式 pointer capture 行为差异较大，
@@ -221,7 +233,7 @@ function handlePointerDown(event: PointerEvent) {
   if (event.pointerType === 'touch') return;
   // 只响应主键/主触点；多指时忽略后续手指。
   if (event.pointerType === 'mouse' && event.button !== 0) return;
-  if (activePointerId !== null) return;
+  if (activePointerId !== null || wheelGestureActive || wheelSnapping.value) return;
   if (totalPages.value <= 1) return;
 
   activePointerId = event.pointerId;
@@ -338,6 +350,7 @@ function findTouch(list: TouchList, identifier: number): Touch | null {
 
 function handleTouchStart(event: TouchEvent) {
   if (activeTouchId !== null || totalPages.value <= 1) return;
+  if (wheelGestureActive || wheelSnapping.value) return;
   const touch = event.touches[0];
   if (!touch) return;
 
@@ -416,57 +429,102 @@ function handleCardClick(event: MouseEvent) {
   }
 }
 
-/* ------------------------------ 横向滚轮翻页 ------------------------------ */
+/* ------------------------------ 触控板横向滚动：连续跟手 + 松手吸附 ------------------------------ */
 
-let wheelAccumulated = 0;
-let wheelOppositeAccumulated = 0;
+const WHEEL_END_DELAY = 140; // 连续 wheel 事件间隔超过该时间，视为一次滑动手势结束
+const WHEEL_SNAP_MS = 280; // 松手后吸附动画时长，与 CSS .is-wheel-snapping 保持一致
+
+let wheelGestureActive = false;
+let wheelRawX = 0;
+let wheelPeakVelocity = 0;
 let wheelLastTime = 0;
-let wheelFiredInGesture = false;
-let wheelFiredDirection: 1 | -1 | 0 = 0;
+let wheelGestureStartedAt = 0;
+let wheelEndTimer: number | null = null;
+let wheelSnapTimer: number | null = null;
+
+function finishWheelGesture() {
+  wheelEndTimer = null;
+  if (!wheelGestureActive) return;
+
+  wheelGestureActive = false;
+  dragging.value = false;
+
+  const raw = wheelRawX;
+  const distance = Math.abs(raw);
+  // 跟手位移松开后是否足够翻页：累计距离超过阈值，或短促轻扫达到速度阈值。
+  const distanceThreshold = Math.min(56, Math.max(32, viewportWidth.value * 0.035));
+  const averageVelocity = distance / Math.max(performance.now() - wheelGestureStartedAt, 1);
+  const shouldFlip =
+    distance >= distanceThreshold ||
+    (distance >= 16 && (averageVelocity >= 0.55 || wheelPeakVelocity >= 0.55));
+
+  let changed = false;
+  if (shouldFlip) {
+    if (raw > 0 && page.value < totalPages.value - 1) {
+      page.value++;
+      changed = true;
+    } else if (raw < 0 && page.value > 0) {
+      page.value--;
+      changed = true;
+    }
+  }
+
+  wheelRawX = 0;
+  wheelPeakVelocity = 0;
+  wheelLastTime = 0;
+  dx.value = 0;
+
+  // 用较短的吸附动画收尾；期间忽略新的横向滚动，避免在过渡中重新抓取造成跳位。
+  wheelSnapping.value = true;
+  if (wheelSnapTimer !== null) window.clearTimeout(wheelSnapTimer);
+  wheelSnapTimer = window.setTimeout(() => {
+    wheelSnapTimer = null;
+    wheelSnapping.value = false;
+  }, changed ? WHEEL_SNAP_MS + 20 : WHEEL_SNAP_MS);
+}
 
 function handleWheel(event: WheelEvent) {
-  const absX = Math.abs(event.deltaX);
-  const absY = Math.abs(event.deltaY);
-  if (absX === 0 || absX < absY * 1.05) return;
-
-  event.preventDefault();
+  if (event.ctrlKey) return; // 触控板双指捏合缩放交给浏览器
+  if (activePointerId !== null || activeTouchId !== null) return;
   if (totalPages.value <= 1) return;
 
+  const absX = Math.abs(event.deltaX);
+  const absY = Math.abs(event.deltaY);
+
+  // 正在吸附回弹时忽略新的横向惯性事件，同时阻止浏览器滚动/侧滑返回。
+  if (wheelSnapping.value) {
+    if (absX > absY) event.preventDefault();
+    return;
+  }
+
+  if (!wheelGestureActive) {
+    // 只接管明确的横向手势；纵向滚动完全交给页面原生滚动。
+    if (absX === 0 || absX <= absY * 1.05) return;
+    wheelGestureActive = true;
+    wheelRawX = 0;
+    wheelPeakVelocity = 0;
+    wheelLastTime = 0;
+    wheelGestureStartedAt = performance.now();
+    dragging.value = true;
+  }
+
+  if (event.cancelable) event.preventDefault();
+
   const now = performance.now();
-  if (now - wheelLastTime > WHEEL_GESTURE_GAP) {
-    wheelAccumulated = 0;
-    wheelOppositeAccumulated = 0;
-    wheelFiredInGesture = false;
-    wheelFiredDirection = 0;
-  }
+  const dt = wheelLastTime > 0 ? Math.max(now - wheelLastTime, 8) : 16;
+  wheelPeakVelocity = Math.max(wheelPeakVelocity, Math.abs(event.deltaX) / dt); // 手势中的峰值速度，用于识别短促轻扫
   wheelLastTime = now;
+  wheelRawX += event.deltaX;
 
-  // 一次手势（包括触控板惯性滚动）只翻一页；但用户明确反向滑动时允许立刻翻回，
-  // 不必等待惯性结束或停顿超过 WHEEL_GESTURE_GAP。
-  if (wheelFiredInGesture) {
-    const dir: 1 | -1 = event.deltaX > 0 ? 1 : -1;
-    if (dir === wheelFiredDirection) {
-      wheelOppositeAccumulated = 0;
-      return;
-    }
-    wheelOppositeAccumulated += event.deltaX;
-    if (Math.abs(wheelOppositeAccumulated) < WHEEL_FLIP_DISTANCE * 1.5) return;
-    wheelFiredInGesture = false;
-    wheelFiredDirection = 0;
-    wheelAccumulated = 0;
-    wheelOppositeAccumulated = 0;
-  }
+  // 卡片轨道实时跟手：触控板 deltaX > 0 表示向右滚动/下一张，所以内容应向左移动（dx 取负）。
+  // edgeResistance 以手指拖拽方向为基准（正=向右/上一页），因此这里传入 -wheelRawX 保持同号语义。
+  // 惯性阶段的后续事件继续推动轨道，松手停顿后再吸附到目标页。
+  const maxDrag = viewportWidth.value * 0.82;
+  const followed = edgeResistance(-wheelRawX);
+  dx.value = Math.max(-maxDrag, Math.min(maxDrag, followed));
 
-  wheelAccumulated += event.deltaX;
-  if (Math.abs(wheelAccumulated) < WHEEL_FLIP_DISTANCE) return;
-
-  wheelFiredInGesture = true;
-  wheelFiredDirection = wheelAccumulated > 0 ? 1 : -1;
-  wheelOppositeAccumulated = 0;
-  if (wheelAccumulated > 0 && page.value < totalPages.value - 1) page.value++;
-  else if (wheelAccumulated < 0 && page.value > 0) page.value--;
-  wheelAccumulated = 0;
-  dx.value = 0;
+  if (wheelEndTimer !== null) window.clearTimeout(wheelEndTimer);
+  wheelEndTimer = window.setTimeout(finishWheelGesture, WHEEL_END_DELAY);
 }
 
 onMounted(() => {
@@ -514,6 +572,11 @@ onUnmounted(() => {
 
 .links-viewport.is-dragging .links-track {
   transition: none;
+}
+
+.links-viewport.is-wheel-snapping .links-track {
+  transition: transform 0.28s cubic-bezier(0.22, 0.8, 0.32, 1);
+  will-change: transform;
 }
 
 .links-track {
