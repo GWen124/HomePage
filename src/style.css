@@ -168,6 +168,8 @@ header.site-header strong {
   position: relative;
   z-index: 100;
   flex: 1;
+  /* 卡片区不再参与剩余高度分配：多余空间由上方 intro 占据，让卡片整体视觉重心下移。 */
+  flex-grow: 0;
   display: flex;
   flex-direction: column;
   justify-content: center;
