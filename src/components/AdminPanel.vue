@@ -759,6 +759,7 @@ onUnmounted(() => {
   align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
+  flex-shrink: 0;
   padding: 22px 24px 14px;
 }
 
@@ -781,6 +782,7 @@ onUnmounted(() => {
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 6px;
+  flex-shrink: 0;
   padding: 0 24px 14px;
   color: var(--text-muted);
   font-size: 12px;
@@ -1127,6 +1129,7 @@ onUnmounted(() => {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
+  flex-shrink: 0;
   padding: 14px 24px;
   border-top: 1px solid var(--border-color);
   background: var(--card-bg);
@@ -1195,16 +1198,25 @@ onUnmounted(() => {
 /* ==================== 设置分类 Tabs ==================== */
 .admin-tabs {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 4px;
+  flex-shrink: 0;
+  min-height: 42px;
   padding: 0 24px;
   overflow-x: auto;
+  overflow-y: hidden;
   border-bottom: 1px solid var(--border-color);
+  background: var(--card-bg);
 }
 
 .admin-tab {
   appearance: none;
   -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  min-height: 42px;
   margin: 0 0 -1px;
   padding: 10px 14px;
   color: var(--text-muted);
@@ -1214,6 +1226,7 @@ onUnmounted(() => {
   font: inherit;
   font-size: 13px;
   font-weight: 650;
+  line-height: 1.4;
   white-space: nowrap;
   cursor: pointer;
   transition: color 0.2s ease, border-color 0.2s ease;
