@@ -13,7 +13,10 @@
         @dragstart.prevent
         @wheel="handleWheel"
       >
-        <div class="links-track" :style="{ transform: `translateX(calc(-${page * 100}% + ${dx}px))` }">
+        <div
+          class="links-track"
+          :style="{ transform: `translateX(calc(-${page * 100}% - ${page * PAGE_GAP}px + ${dx}px))` }"
+        >
           <div
             v-for="(group, gi) in paged"
             :key="gi"
@@ -211,6 +214,7 @@ function handleResize() {
 
 // 鼠标/触控笔走 Pointer Events，触屏走独立 Touch Events，触控板横向滚动走连续跟手 + 吸附。
 const DRAG_START_DISTANCE = 8; // 超过该位移才判定为拖拽，避免点击被吃掉
+const PAGE_GAP = 24; // 相邻两页之间的滑动留白（px），避免翻页过程中前后页卡片贴在一起
 
 let activePointerId: number | null = null;
 // 触屏单独使用 Touch Events：iOS Safari / Android WebView 对触摸的隐式 pointer capture 行为差异较大，
@@ -583,6 +587,8 @@ onUnmounted(() => {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 100%;
+  /* 页与页之间留出独立间隙；JS transform 按同一个 PAGE_GAP 像素值补偿页码偏移。 */
+  column-gap: 24px;
   transition: transform 0.55s cubic-bezier(0.4, 0, 0.2, 1);
   will-change: transform;
 }
