@@ -268,10 +268,15 @@ function handlePointerMove(event: PointerEvent) {
     dragDirection = 'horizontal';
     dragging.value = true;
     dragStartedAt = performance.now();
-    try {
-      viewport.value?.setPointerCapture(event.pointerId);
-    } catch {
-      // 某些环境不支持指针捕获时仍然可以在元素内拖动
+    // 触屏/触控笔在 pointerdown 时已经有浏览器的隐式指针捕获（目标可能是卡片链接本身），
+    // 此时再对 viewport 调 setPointerCapture 会抢走捕获并触发 lostpointercapture，导致滑动第一帧后被重置。
+    // 仅桌面鼠标需要显式捕获，保证拖出 viewport 后仍能收到 pointermove / pointerup。
+    if (event.pointerType === 'mouse') {
+      try {
+        viewport.value?.setPointerCapture(event.pointerId);
+      } catch {
+        // 某些环境不支持指针捕获时仍然可以在元素内拖动
+      }
     }
   }
 
@@ -319,6 +324,9 @@ function handlePointerCancel(event: PointerEvent) {
 }
 
 function handleLostPointerCapture(event: PointerEvent) {
+  // 只处理 viewport 自己丢失捕获的情况。触屏拖动时事件目标可能是卡片等子元素，
+  // 子元素捕获变化产生的 lostpointercapture 会冒泡到 viewport，不能因此取消正在进行的滑动。
+  if (event.target !== viewport.value) return;
   // 拖动过程中被系统夺走捕获：回弹，不翻页。
   if (event.pointerId === activePointerId) {
     activePointerId = null;
