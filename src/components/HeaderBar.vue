@@ -458,69 +458,68 @@ onUnmounted(() => {
   pointer-events: none;
 }
 
-/* ==================== UI 美化：品牌胶囊与玻璃主题按钮 ==================== */
+
+/* ==================== 黑白极简顶部控件 ==================== */
 .header-content {
-  gap: 9px;
-  padding: 4px 12px 4px 5px;
-  border: 1px solid transparent;
-  border-radius: 999px;
+  gap: 8px;
+  padding: 4px 8px 4px 4px;
+  border: 0;
+  border-radius: 8px;
   background: transparent;
   opacity: 1 !important;
-  transition: background-color 0.22s ease, border-color 0.22s ease, opacity 0.22s ease;
+  transition: opacity 0.2s ease;
 }
 
 .header-content:hover {
-  opacity: 1 !important;
-  background: var(--accent-soft);
-  border-color: var(--accent-border);
+  opacity: 0.68 !important;
+  background: transparent;
+  border-color: transparent;
 }
 
 .header-content:focus-visible {
-  outline: 2px solid var(--accent, var(--text-color));
+  outline: 2px solid var(--text-color);
   outline-offset: 2px;
-  border-radius: 999px;
+  border-radius: 6px;
 }
 
 .header-icon {
   box-sizing: border-box;
-  width: 32px;
-  height: 32px;
-  padding: 7px;
-  border-radius: 11px;
-  color: var(--accent-strong, var(--accent, var(--text-color))) !important;
-  background: var(--accent-soft);
-  border: 1px solid var(--accent-border);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  transition: transform 0.25s ease, background-color 0.25s ease, color 0.25s ease;
+  width: auto;
+  height: auto;
+  padding: 0;
+  color: var(--text-color) !important;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 .header-content:hover .header-icon {
-  transform: rotate(-4deg) scale(1.04);
-  color: var(--accent-contrast, #fff) !important;
-  background: var(--accent-strong, var(--accent));
+  transform: none;
+  color: var(--text-color) !important;
+  background: transparent;
 }
 
 .header-content strong {
-  font-size: 20px !important;
-  letter-spacing: 0.02em;
+  font-size: 19px !important;
+  letter-spacing: 0.01em;
   color: var(--text-color) !important;
 }
 
+/* 桌面端主题切换保持原来的无边框极简样式，仅悬停时给一点中性反馈 */
 .theme-dropdown {
-  box-sizing: border-box;
-  height: 38px;
-  border: 1px solid var(--border-color);
-  border-radius: 12px;
-  background: var(--surface-soft, transparent);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  transition: border-color 0.22s ease, background-color 0.22s ease, box-shadow 0.22s ease;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  box-shadow: none;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
 .theme-dropdown:hover {
-  border-color: var(--accent-border);
-  box-shadow: 0 0 0 4px var(--accent-soft);
+  border-color: var(--border-color);
+  background: var(--accent-soft);
+  box-shadow: none;
 }
 
 .theme-menu-container {
@@ -536,38 +535,38 @@ onUnmounted(() => {
 
 .theme-menu-item:hover {
   background: var(--accent-soft) !important;
-  color: var(--accent-strong, var(--accent)) !important;
+  color: var(--text-color) !important;
 }
 
 .theme-menu-item.is-active {
   background: transparent !important;
-  color: var(--accent, var(--text-color)) !important;
+  color: var(--text-color) !important;
 }
 
+/* 移动端沿用中性细边框图标按钮，方便触控但不过度装饰 */
 .mobile-theme-btn {
   box-sizing: border-box;
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   padding: 8px;
-  border-radius: 12px;
-  color: var(--accent-strong, var(--accent, var(--text-color))) !important;
-  background: var(--surface-soft, transparent) !important;
+  border-radius: 10px;
+  color: var(--text-color) !important;
+  background: transparent !important;
   border: 1px solid var(--border-color) !important;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  transition: transform 0.22s ease, border-color 0.22s ease, background-color 0.22s ease, box-shadow 0.22s ease;
+  box-shadow: none;
+  transition: background-color 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
 }
 
 .mobile-theme-btn:hover {
-  color: var(--accent-strong, var(--accent)) !important;
+  color: var(--text-color) !important;
   background: var(--accent-soft) !important;
-  border-color: var(--accent-border) !important;
-  box-shadow: 0 0 0 4px var(--accent-soft);
-  transform: translateY(-1px);
+  border-color: var(--text-muted) !important;
+  box-shadow: none;
+  transform: none;
 }
 
 .mobile-theme-btn:active {
-  transform: scale(0.95);
+  opacity: 0.6;
+  transform: none;
 }
 </style>
