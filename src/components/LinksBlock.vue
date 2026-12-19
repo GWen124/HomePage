@@ -50,16 +50,6 @@
 
       <nav v-if="totalPages > 1" class="links-dots" aria-label="链接分页">
         <button
-          type="button"
-          class="page-arrow"
-          :disabled="page === 0"
-          aria-label="上一页"
-          title="上一页"
-          @click="go(page - 1)"
-        >
-          <Icon size="16"><ChevronLeft /></Icon>
-        </button>
-        <button
           v-for="n in totalPages"
           :key="n"
           type="button"
@@ -69,16 +59,6 @@
           :aria-current="n - 1 === page ? 'page' : undefined"
           @click="go(n - 1)"
         ></button>
-        <button
-          type="button"
-          class="page-arrow"
-          :disabled="page === totalPages - 1"
-          aria-label="下一页"
-          title="下一页"
-          @click="go(page + 1)"
-        >
-          <Icon size="16"><ChevronRight /></Icon>
-        </button>
       </nav>
     </div>
   </section>
@@ -90,7 +70,6 @@ import { Icon } from '@vicons/utils';
 import { cardsState, type SiteLinkItem } from '../services/cards';
 import { isAdmin } from '../services/auth';
 import { resolveCardIcon } from '../utils/cardIcons';
-import { ChevronLeft, ChevronRight } from '@vicons/fa';
 
 type LinkItem = SiteLinkItem & { isPlaceholder?: boolean };
 type Layout = { columns: number; pageSize: number };
@@ -517,8 +496,8 @@ onUnmounted(() => {
   left: 0;
   top: 50%;
   width: 100%;
-  height: 5px;
-  border-radius: 2.5px;
+  height: 3px;
+  border-radius: 999px;
   background: var(--text-muted);
   transform: translateY(-50%);
   transition: background 0.25s ease;
@@ -572,11 +551,11 @@ onUnmounted(() => {
   }
 
   .links-dots .dot::before {
-    height: 3px;
+    height: 2px;
   }
 
   .links-dots .dot.active {
-    width: 16px;
+    width: 18px;
   }
 }
 
@@ -608,7 +587,7 @@ onUnmounted(() => {
   }
 
   .links-dots .dot::before {
-    height: 4px;
+    height: 2.5px;
   }
 
   .links-dots .dot.active {
@@ -645,7 +624,7 @@ onUnmounted(() => {
   }
 
   .links-dots .dot::before {
-    height: 4px;
+    height: 2.5px;
   }
 
   .links-dots .dot.active {
@@ -653,60 +632,6 @@ onUnmounted(() => {
   }
 }
 
-/* 黑白极简分页箭头：只做克制的可用性增强，不引入彩色或光效 */
-.links-dots {
-  gap: 8px;
-}
-
-.page-arrow {
-  appearance: none;
-  -webkit-appearance: none;
-  width: 30px;
-  height: 30px;
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-  color: var(--text-muted);
-  background: transparent;
-  border: 1px solid var(--border-color);
-  border-radius: 999px;
-  cursor: pointer;
-  transition: color 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
-}
-
-.page-arrow:hover:not(:disabled) {
-  color: var(--text-color);
-  border-color: var(--text-muted);
-}
-
-.page-arrow:active:not(:disabled) {
-  opacity: 0.65;
-}
-
-.page-arrow:focus-visible {
-  outline: 2px solid var(--text-color);
-  outline-offset: 2px;
-}
-
-.page-arrow:disabled {
-  opacity: 0.25;
-  cursor: default;
-}
-
-@media (max-width: 480px) {
-  .page-arrow {
-    width: 28px;
-    height: 28px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .page-arrow {
-    transition: none;
-  }
-}
 
 /* ==================== 大尺寸卡片：镶嵌背景的黑白内凹风格 ==================== */
 .link-card {
