@@ -1,12 +1,10 @@
 <template>
-  <div id="app">
-    <HeaderBar />
-    <main class="site-main">
-      <IntroBlock />
-      <LinksBlock />
-    </main>
-    <FooterBar />
-  </div>
+  <HeaderBar />
+  <main class="site-main">
+    <IntroBlock />
+    <LinksBlock />
+  </main>
+  <FooterBar />
 </template>
 
 <script setup lang="ts">

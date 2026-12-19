@@ -1,0 +1,14 @@
+name = "homepage-oauth"
+main = "index.js"
+compatibility_date = "2024-01-01"
+
+# 非敏感变量可以在 Cloudflare Dashboard → Worker → Settings → Variables and Secrets 配置，
+# 也可以取消下面 [vars] 的注释后填值再部署。
+#
+# [vars]
+# GITHUB_CLIENT_ID = "你的 GitHub OAuth App Client ID"
+# ALLOWED_ORIGINS = "https://gw124.com,http://localhost:5173"
+# ADMIN_USERS = "GWen124"
+
+# GITHUB_CLIENT_SECRET 是密钥：不要写进本文件或提交到仓库，使用：
+#   npx wrangler secret put GITHUB_CLIENT_SECRET

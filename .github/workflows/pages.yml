@@ -1,47 +1,32 @@
-name: 🚀 Deploy HomePage
-
+name: 🚀 Build & Deploy HomePage
 
 on:
   push:
-    branches: [ main ]
-    paths:
-      - 'src/**'
-      - 'public/**'
-      - 'package.json'
-      - 'vite.config.ts'
-      - 'tsconfig.json'
-      - '.github/workflows/**'
+    branches: [main]
   workflow_dispatch:
-    inputs:
-      environment:
-        description: '部署环境'
-        required: true
-        default: 'production'
-        type: choice
-        options:
-          - production
-          - staging
 
 env:
   NODE_VERSION: '20'
   BUILD_DIR: 'dist'
   WEB_BRANCH: 'Web'
 
+# 默认最小权限，需要写权限的 job 单独声明
 permissions:
-  contents: write
-  pages: write
-  id-token: write
+  contents: read
+
+# 连续 push 时按顺序执行，避免两个部署同时推 Web 分支造成 non-fast-forward
+concurrency:
+  group: homepage-deploy-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  # 代码质量检查
-  quality-check:
-    name: 🔍 代码质量检查
+  build:
+    name: 🔍 类型检查并构建
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -52,280 +37,123 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Type check
-        run: npm run type-check || echo "Type check not configured"
-
-      - name: Lint check
-        run: npm run lint || echo "Lint not configured"
-
-  # 构建和部署
-  build-and-deploy:
-    name: 🏗️ 构建和部署
-    runs-on: ubuntu-latest
-    needs: quality-check
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
-    
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build project
+      - name: Type check and build
         run: npm run build
         env:
           NODE_ENV: production
-
-      - name: Build info
-        id: build_info
-        run: |
-          echo "build_time=$(date -u '+%Y-%m-%d %H:%M:%S UTC')" >> $GITHUB_OUTPUT
-          echo "build_hash=$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
-          echo "build_number=${{ github.run_number }}" >> $GITHUB_OUTPUT
+          # 这些是公开配置（不是密钥），在仓库 Settings → Secrets and variables → Actions → Variables 配置。
+          # 未配置时对应值为空字符串，站点仍可正常构建，只是不显示管理员登录入口。
+          VITE_OAUTH_CLIENT_ID: ${{ vars.VITE_OAUTH_CLIENT_ID }}
+          VITE_OAUTH_WORKER_URL: ${{ vars.VITE_OAUTH_WORKER_URL }}
+          VITE_OAUTH_REDIRECT_URI: ${{ vars.VITE_OAUTH_REDIRECT_URI }}
+          VITE_ADMIN_GITHUB_USER: ${{ vars.VITE_ADMIN_GITHUB_USER }}
+          VITE_CARDS_GIST_OWNER: ${{ vars.VITE_CARDS_GIST_OWNER }}
+          VITE_CARDS_GIST_ID: ${{ vars.VITE_CARDS_GIST_ID }}
 
       - name: Upload build artifacts
         uses: actions/upload-artifact@v4
         with:
           name: dist-files
-          path: dist/
+          path: ${{ env.BUILD_DIR }}/
           retention-days: 1
+          if-no-files-found: error
 
-      - name: Checkout main branch
+  deploy-web:
+    name: 🌐 部署到 Web 分支
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
         uses: actions/checkout@v4
         with:
-          ref: main
-          token: ${{ secrets.GITHUB_TOKEN }}
           fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Setup web branch
+      - name: Prepare Web branch
         run: |
-          # 检查 Web 分支是否存在
-          if git show-ref --verify --quiet refs/remotes/origin/${{ env.WEB_BRANCH }}; then
-            echo "Web branch exists, checking it out"
-            git checkout ${{ env.WEB_BRANCH }}
+          set -euo pipefail
+          git config user.name "GitHub Action"
+          git config user.email "action@github.com"
+
+          if git ls-remote --exit-code --heads origin "$WEB_BRANCH" >/dev/null; then
+            git fetch origin "$WEB_BRANCH"
+            git checkout -B "$WEB_BRANCH" "origin/$WEB_BRANCH"
           else
-            echo "Web branch does not exist, creating it from main"
-            git checkout -b ${{ env.WEB_BRANCH }}
-            git push origin ${{ env.WEB_BRANCH }}
+            echo "Branch $WEB_BRANCH does not exist, creating an orphan branch."
+            git checkout --orphan "$WEB_BRANCH"
+            git rm -rf --cached . >/dev/null
           fi
 
-      - name: Clean web branch
-        run: |
-          # 备份重要文件
-          if [ -f CNAME ]; then
-            cp CNAME /tmp/CNAME.backup
-          fi
-          if [ -f .nojekyll ]; then
-            cp .nojekyll /tmp/.nojekyll.backup
-          fi
-          
-          # 清空目录但保留.git和重要文件
-          find . -maxdepth 1 -not -name '.git' -not -name '.' -not -name 'CNAME' -not -name '.nojekyll' -exec rm -rf {} \;
-          
-          # 恢复重要文件
-          if [ -f /tmp/CNAME.backup ]; then
-            mv /tmp/CNAME.backup CNAME
-          fi
-          if [ -f /tmp/.nojekyll.backup ]; then
-            mv /tmp/.nojekyll.backup .nojekyll
-          fi
-          
-          # 如果 CNAME 文件不存在，从 main 分支获取
-          if [ ! -f CNAME ]; then
-            echo "CNAME file not found, fetching from main branch"
-            git fetch origin main:main
-            if [ -f ../main/CNAME ]; then
-              cp ../main/CNAME .
-              echo "CNAME file copied from main branch"
-            else
-              echo "gw124.com" > CNAME
-              echo "CNAME file created with default domain"
-            fi
-          fi
+          # Web 分支只保存构建产物：整体清空后重新放入，避免旧文件或重复目录残留。
+          # CNAME / .nojekyll 来自 public/，会随构建一起进入这里，不再在 workflow 中硬编码或备份。
+          find . -mindepth 1 -maxdepth 1 ! -name '.git' -exec rm -rf {} +
 
       - name: Download build artifacts
         uses: actions/download-artifact@v4
         with:
           name: dist-files
-          path: ./dist/
+          path: artifact
 
       - name: Copy build files
         run: |
-          cp -r dist/* .
-          
-          # 添加构建信息到HTML
-          if [ -f index.html ]; then
-            sed -i "s|</head>|  <!-- Build Info: v${{ steps.build_info.outputs.build_number }} - ${{ steps.build_info.outputs.build_time }} - ${{ steps.build_info.outputs.build_hash }} -->\n</head>|" index.html
-          fi
+          set -euo pipefail
+          cp -a artifact/. .
+          rm -rf artifact
 
-      - name: Commit and push to web branch
+          build_time="$(date -u '+%Y-%m-%d %H:%M:%S UTC')"
+          sed -i "s|</head>|  <!-- Build Info: v${GITHUB_RUN_NUMBER} - ${build_time} - ${GITHUB_SHA::7} -->\n</head>|" index.html
+
+      - name: Commit and push to Web branch
         run: |
-          git config --local user.email "action@github.com"
-          git config --local user.name "GitHub Action"
-          git add .
-          
-          if git diff --staged --quiet; then
-            echo "No changes to commit"
-          else
-            git commit -m "🚀 Deploy: v${{ steps.build_info.outputs.build_number }} (${{ steps.build_info.outputs.build_time }})
-            
-            📦 Build Info:
-            - Version: v${{ steps.build_info.outputs.build_number }}
-            - Hash: ${{ steps.build_info.outputs.build_hash }}
-            - Time: ${{ steps.build_info.outputs.build_time }}
-            - Trigger: ${{ github.event_name }}
-            - Actor: ${{ github.actor }}"
-            
-            git push origin ${{ env.WEB_BRANCH }}
+          set -euo pipefail
+          git add -A
+
+          if git diff --cached --quiet; then
+            echo "No changes to deploy."
+            exit 0
           fi
 
-  # 创建发布
+          git commit -m "🚀 Deploy: v${GITHUB_RUN_NUMBER} (${GITHUB_SHA::7})"
+          git push origin "HEAD:refs/heads/${WEB_BRANCH}"
+
   create-release:
     name: 📦 创建发布
     runs-on: ubuntu-latest
-    needs: build-and-deploy
-    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master'
-    
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: write
+
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
         with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
+          name: dist-files
+          path: dist
 
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build for release
-        run: npm run build
-
-      - name: Generate changelog
-        id: changelog
+      - name: Create release archive
         run: |
-          # 获取最近的提交信息，使用更安全的方式
-          if git rev-parse --verify ${{ github.sha }} >/dev/null 2>&1; then
-            # 如果当前提交存在，获取最近的提交
-            COMMITS=$(git log --oneline -10 --pretty=format:"- %s (%h)" HEAD~10..HEAD 2>/dev/null || git log --oneline -10 --pretty=format:"- %s (%h)" 2>/dev/null)
-          else
-            # 如果提交不存在，使用HEAD
-            COMMITS=$(git log --oneline -10 --pretty=format:"- %s (%h)" 2>/dev/null || echo "- 无法获取提交历史")
-          fi
-          
-          # 如果没有获取到提交信息，使用默认信息
-          if [ -z "$COMMITS" ]; then
-            COMMITS="- 构建版本: v${{ github.run_number }}"
-            COMMITS="$COMMITS"$'\n'"- 构建时间: $(date '+%Y-%m-%d %H:%M:%S UTC')"
-            COMMITS="$COMMITS"$'\n'"- 提交哈希: ${{ github.sha }}"
-          fi
-          
-          echo "changelog<<EOF" >> $GITHUB_OUTPUT
-          echo "$COMMITS" >> $GITHUB_OUTPUT
-          echo "EOF" >> $GITHUB_OUTPUT
+          set -euo pipefail
+          cd dist
+          zip -r "../homepage-v${GITHUB_RUN_NUMBER}.zip" .
 
-      - name: Create Release
-        id: create_release
-        uses: softprops/action-gh-release@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
           name: HomePage v${{ github.run_number }}
           body: |
-            ## 🏠 HomePage - 个人主页
-            
-            **🚀 发布信息**
-            - **版本**: v${{ github.run_number }}
-            - **发布时间**: $(date '+%Y-%m-%d %H:%M:%S UTC')
-            - **提交哈希**: ${{ github.sha }}
-            - **触发者**: ${{ github.actor }}
-            - **工作流**: ${{ github.workflow }}
-            
-            **📝 更新内容**
-            ${{ steps.changelog.outputs.changelog }}
-            
-            **📦 发布内容**
-            - ✅ 完整的静态网站文件
-            - ✅ 优化的 Vue.js 3 应用
-            - ✅ TypeScript 支持
-            - ✅ 响应式设计
-            - ✅ 移动端适配
-            - ✅ PWA 支持
-            
-            **🎯 功能特性**
-            - **🎨 头部导航**: 可配置的 Logo 和品牌标识
-            - **📝 首页介绍**: 自定义标题和副标题
-            - **🔗 链接模块**: 卡片式布局，支持分页和拖拽
-            - **📱 社交链接**: 页脚社交链接展示
-            - **🎨 图标系统**: 基于 @vicons/fa 的图标库
-            - **🌙 主题支持**: 明暗主题切换
-            
-            **🔧 技术栈**
-            - Vue 3 + TypeScript
-            - Vite 构建工具
-            - 响应式 CSS Grid 布局
-            - 触控和鼠标交互支持
-            - GitHub Actions 自动化部署
-            
-            **📱 设备支持**
-            - 📱 手机端 (≤480px): 1列布局
-            - 📱 平板端 (≤768px): 2列布局  
-            - 💻 笔记本 (≤1024px): 3列布局
-            - 🖥️ 桌面端 (≤1440px): 4列布局
-            - 🖥️ 大屏 (>1440px): 5列布局
-            
-            **🔗 相关链接**
-            - [📖 使用文档](https://github.com/GWen124/HomePage)
-            - [🐛 问题反馈](https://github.com/GWen124/HomePage/issues)
-            - [💡 功能建议](https://github.com/GWen124/HomePage/discussions)
-            
+            ## HomePage v${{ github.run_number }}
+
+            - 提交：`${{ github.sha }}`
+            - 触发者：@${{ github.actor }}
+            - 工作流：[运行记录](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})
+          generate_release_notes: true
+          files: homepage-v${{ github.run_number }}.zip
+          fail_on_unmatched_files: true
           draft: false
           prerelease: false
-
-      - name: Create Release Archive
-        run: |
-          cd ${{ env.BUILD_DIR }}
-          zip -r ../homepage-v${{ github.run_number }}.zip .
-          cd ..
-          echo "Archive created: homepage-v${{ github.run_number }}.zip"
-
-      - name: Upload Release Assets
-        uses: softprops/action-gh-release@v1
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        with:
-          files: ./homepage-v${{ github.run_number }}.zip
-          tag_name: v${{ github.run_number }}
-          prerelease: false
-
-  # 部署状态通知
-  notify:
-    name: 📢 部署通知
-    runs-on: ubuntu-latest
-    needs: [build-and-deploy, create-release]
-    if: always()
-    
-    steps:
-      - name: Deployment Status
-        run: |
-          if [ "${{ needs.build-and-deploy.result }}" == "success" ] && [ "${{ needs.create-release.result }}" == "success" ]; then
-            echo "✅ 部署成功！"
-            echo "🌐 网站地址: https://your-domain.com"
-            echo "📦 发布版本: v${{ github.run_number }}"
-          else
-            echo "❌ 部署失败！"
-            echo "请检查工作流日志获取详细信息"
-          fi
-
-

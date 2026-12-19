@@ -1,0 +1,30 @@
+# 依赖与构建产物（由 npm ci / CI 重新生成）
+node_modules/
+dist/
+dist-ssr/
+*.tsbuildinfo
+
+# 本地环境与缓存
+.env
+.env.*
+!.env.example
+.vite/
+.wrangler/
+.dev.vars
+*.local
+.eslintcache
+coverage/
+
+# 编辑器与系统文件
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# 日志
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*

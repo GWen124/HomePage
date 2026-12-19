@@ -1,76 +1,92 @@
-export const SITE_CONFIG = {
+/**
+ * 站点配置。
+ *
+ * 这里显式声明字段类型（而不是只使用 as const），这样把某个字段留空时，
+ * 它的类型仍然是 string，不会在类型检查时被收窄成 never。
+ */
+export interface SiteConfig {
   // ==================== 页面标题 ====================
-  // 浏览器标签页显示的标题
-  PAGE_TITLE: 'Wen｜主页',
-  
+  /** 浏览器标签页显示的标题 */
+  PAGE_TITLE: string;
+
   // ==================== 头部导航 ====================
-  // Logo标识：格式为 "图标名称|Logo文字"，用|分隔
-  // 例如：'Server|Wen Home' 显示为 Server图标 + Wen Home文字
-  // 如果只需要文字，直接写 'Wen Home'（无图标）
-  // 
-  // 图标引用说明：
-  // 1. 图标名称必须与 @vicons/fa 中的组件名完全一致
-  // 2. 可用的图标名称（部分示例）：
-  //    - Server, Cloud, Rocket, Book, Images, Icons
-  //    - Link, Blog, Safari, Unlock, Camera, Github
-  //    - Telegram, Envelope, 等等...
-  // 3. 图标名称不区分大小写，但建议使用首字母大写
-  // 4. 如果图标名称不存在，会显示默认的 Server 图标
-  // 5. 更多图标请访问：https://www.xicons.org/ (选择 fa 类别)
-  // 6. 添加新图标需要在 app/src/IconMap.ts 中导入并映射
+  /**
+   * Logo 标识，格式为 "图标名称|品牌文字"。
+   * - 有分隔符：前半部分按图标名查找（不区分大小写），后半部分作为文字
+   * - 没有分隔符：整段都作为文字，不显示图标
+   * 例如：'Pushed|人生寂寞，知己难求。'、'Wen Home'
+   * 图标需要在 src/IconMap.ts 中导入并映射，未找到时回退到 Server 图标。
+   */
+  HEADER_BRAND: string;
+
+  // ==================== 首页介绍 ====================
+  INTRO_TITLE: string;
+  INTRO_SUBTITLE: string;
+
+  // ==================== 页脚信息 ====================
+  /**
+   * 建站日期，用于计算版权年份，支持 '2024'、'2024-01-01'、'2024/01/01'。
+   * 只比较年份：建站当年只显示当前年份，跨年后显示 "建站年份-当前年份"。
+   * 无法解析时回退为当前年份。
+   */
+  SITE_FOUNDED_DATE: string;
+  FOOTER_SITE: string;
+  FOOTER_SITE_URL: string;
+  FOOTER_SOCIAL_ENABLED: boolean;
+
+  // ==================== 字体配置 ====================
+  /**
+   * 字体文件放在 public/fonts/ 下，文件名与配置值一致（不含扩展名）。
+   * 支持 woff2、woff、ttf、otf；同一字体有多个格式时按上述顺序优先使用。
+   * 留空使用系统字体栈；加载失败也自动回退，不会阻塞页面。
+   */
+  GLOBAL_FONT: string;
+
+  // ==================== 专用字体配置 ====================
+  // 留空或加载失败时回退到 GLOBAL_FONT。专用字体优先于全局字体。
+  HEADER_FONT: string;
+  INTRO_TITLE_FONT: string;
+  INTRO_SUBTITLE_FONT: string;
+  /** 页脚站点名称（GW124.COM）字体。留空时依次回退到页脚链接/版权/全局字体 */
+  FOOTER_SITE_FONT: string;
+
+  // ==================== 页脚专用字体配置 ====================
+  /** 页脚文字链接字体（站点名和 Powered By Wen），优先级最高 */
+  FOOTER_LINKS_FONT: string;
+  /** 页脚版权信息字体（© 年份文字及未单独指定字体的链接） */
+  FOOTER_COPYRIGHT_FONT: string;
+  /** 页脚社交模块字体（社交链接图标和文字） */
+  FOOTER_SOCIAL_FONT: string;
+}
+
+export const SITE_CONFIG: Readonly<SiteConfig> = {
+  // ==================== 页面标题 ====================
+  PAGE_TITLE: 'Wen｜主页',
+
+  // ==================== 头部导航 ====================
   HEADER_BRAND: 'Pushed|人生寂寞，知己难求。',
 
   // ==================== 首页介绍 ====================
-  // 主标题：首页中央显示的大标题
   INTRO_TITLE: 'Hello World !',
-  // 副标题：主标题下方的描述文字
   INTRO_SUBTITLE: '一个建立于 21 世纪的小站，存活于互联网的边缘。',
 
   // ==================== 页脚信息 ====================
-  // 建站日期：用于计算版权年份，支持格式：'2024' 或 '2024-01-01' 或 '2024/01/01'
-  // 系统会自动计算当前年份与建站年份的差值，满一年后显示年份范围
-  // 例如：建站2024年，当前2025年 → 显示 © 2024-2025
-  // 例如：建站2024年，当前2024年 → 显示 © 2024
   SITE_FOUNDED_DATE: '2025-10-01',
-  // 站点名称：页脚中显示的可点击站点名称
   FOOTER_SITE: 'GW124.COM',
-  // 站点链接：点击站点名称跳转的URL地址
   FOOTER_SITE_URL: 'https://gw124.com/',
-  // 社交链接：是否显示页脚下方的社交链接模块
   FOOTER_SOCIAL_ENABLED: true,
 
   // ==================== 字体配置 ====================
-  // 全局字体：留空使用系统默认字体，填写则使用自定义字体
-  // 字体文件应放置在 public/fonts/ 目录下
-  // 支持格式：woff2, woff, ttf, otf
-  // 示例：'CustomFont' 会加载 fonts/CustomFont.woff2 等文件
-  // 留空则使用系统默认字体栈
   GLOBAL_FONT: '',
 
   // ==================== 专用字体配置 ====================
-  // 各模块专用字体：留空使用全局字体，填写则使用指定字体
-  // 字体文件应放置在 public/fonts/ 目录下
-  // 支持格式：woff2, woff, ttf, otf
-  // 示例：'HeaderFont' 会加载 fonts/HeaderFont.woff2 等文件
-  // 留空则使用 GLOBAL_FONT 或系统默认字体
-  
-  // Logo标识字体
   HEADER_FONT: '',
-  // 首页主标题字体
   INTRO_TITLE_FONT: 'brand',
-  // 首页副标题字体
   INTRO_SUBTITLE_FONT: '',
-  // 页脚站点名称字体
   FOOTER_SITE_FONT: '',
-  
+
   // ==================== 页脚专用字体配置 ====================
-  // 页脚链接文字字体：GW124.COM 和 Wen 可点击链接文字（优先级最高）
   FOOTER_LINKS_FONT: '',
-  // 页脚版权信息字体：© 2025 GW124.COM · Powered by Wen 整体文字
   FOOTER_COPYRIGHT_FONT: 'brand',
-  // 页脚社交模块字体：社交链接图标和文字
   FOOTER_SOCIAL_FONT: 'brand'
-
-} as const;
-
-
+};

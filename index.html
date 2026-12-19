@@ -3,12 +3,34 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>HomePage</title>
+    <meta name="description" content="Wen 的个人主页：博客、工具与常用站点入口。" />
+    <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Wen｜主页" />
+    <meta property="og:description" content="Wen 的个人主页：博客、工具与常用站点入口。" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Wen｜主页</title>
+    <!-- 在首次绘制前根据已保存的主题/系统主题设置根节点，避免深色模式首屏闪白 -->
+    <script>
+      (function () {
+        var mode = 'auto';
+        try {
+          var saved = localStorage.getItem('theme-mode');
+          if (saved === 'light' || saved === 'dark' || saved === 'auto') mode = saved;
+        } catch (error) {
+          // 存储不可用时按跟随系统处理
+        }
+        var prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var isDark = mode === 'dark' || (mode === 'auto' && prefersDark);
+        var root = document.documentElement;
+        root.classList.add(isDark ? 'dark' : 'light');
+        root.style.colorScheme = isDark ? 'dark' : 'light';
+      })();
+    </script>
   </head>
   <body>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
-  </html>
-
-
+</html>

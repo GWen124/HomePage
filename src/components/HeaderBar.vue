@@ -1,41 +1,55 @@
 <template>
   <header class="site-header">
     <div class="container">
-      <div class="header-content" @click="goHome">
-        <Icon v-if="headerIcon" size="18" class="header-icon">
-          <component :is="iconMap[headerIcon] || Server" />
+      <button type="button" class="header-content" aria-label="回到顶部" @click="goHome">
+        <Icon v-if="headerIcon" size="18" class="header-icon" aria-hidden="true">
+          <component :is="headerIconComponent" />
         </Icon>
         <strong>{{ headerText }}</strong>
-      </div>
+      </button>
+
       <div class="theme-switcher">
-        <!-- 桌面端主题切换 -->
-        <div class="theme-dropdown desktop-only" @mouseenter="openDropdown" @mouseleave="closeDropdown">
-          <!-- 中心扩散效果 -->
-          <div class="theme-menu-container" :class="{ 'expanded': isDropdownOpen }">
+        <!-- 桌面端主题切换：鼠标悬停、键盘聚焦都可以展开 -->
+        <div
+          class="theme-dropdown desktop-only"
+          @mouseenter="openDropdown"
+          @mouseleave="closeDropdown"
+          @focusin="openDropdown"
+          @focusout="handleFocusOut"
+          @keydown.esc="closeDropdownNow"
+        >
+          <div class="theme-menu-container" :class="{ expanded: isDropdownOpen }" role="group" aria-label="主题模式">
             <button
               v-for="(mode, index) in themeModes"
               :key="mode.value"
-              @click="selectTheme(mode.value)"
+              type="button"
               class="theme-menu-item"
               :class="{ 'is-active': themeMode === mode.value }"
               :title="mode.label"
+              :aria-label="mode.label"
+              :aria-pressed="themeMode === mode.value"
+              :tabindex="isDropdownOpen || themeMode === mode.value ? 0 : -1"
+              :aria-hidden="!isDropdownOpen && themeMode !== mode.value"
               :style="{ '--delay': `${index * 0.1}s` }"
+              @click="selectTheme(mode.value)"
             >
-              <Icon size="16">
+              <Icon size="16" aria-hidden="true">
                 <component :is="mode.icon" />
               </Icon>
             </button>
           </div>
         </div>
-        
-        <!-- 移动端主题切换 -->
+
+        <!-- 移动端主题切换：点击在 日间 → 夜间 → 跟随系统 之间循环 -->
         <div class="mobile-theme-switcher mobile-only">
-          <button 
-            @click="toggleMobileTheme" 
+          <button
+            type="button"
             class="mobile-theme-btn"
             :title="themeTitle"
+            :aria-label="`主题模式：${themeTitle}，点击切换`"
+            @click="toggleMobileTheme"
           >
-            <Icon size="18">
+            <Icon size="18" aria-hidden="true">
               <component :is="themeIcon" />
             </Icon>
           </button>
@@ -46,143 +60,170 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, onMounted, onUnmounted } from 'vue';
+import { computed, onMounted, onUnmounted, ref, type Component } from 'vue';
 import { SITE_CONFIG as cfg } from '../config';
 import { Icon } from '@vicons/utils';
 import { Server, Sun, Moon, Desktop } from '@vicons/fa';
 import { siteIcon as iconMap } from '../IconMap';
 
-// 主题模式类型
 type ThemeMode = 'light' | 'dark' | 'auto';
+type ThemeOption = { value: ThemeMode; label: string; icon: Component };
 
-// 主题状态
-const themeMode = ref<ThemeMode>('auto');
+const themeMode = ref<ThemeMode>(readStoredTheme());
 const isDropdownOpen = ref(false);
 
-// 主题选项配置
-const themeModes = [
+const themeModes: readonly ThemeOption[] = [
   { value: 'light', label: '日间模式', icon: Sun },
   { value: 'auto', label: '跟随系统', icon: Desktop },
   { value: 'dark', label: '夜间模式', icon: Moon }
 ];
 
-// 解析合并的品牌标识：图标名称|品牌名称，用|分隔
+function isThemeMode(value: unknown): value is ThemeMode {
+  return value === 'light' || value === 'dark' || value === 'auto';
+}
+
+/** localStorage 在隐私模式/禁用存储时可能抛异常，统一回退到跟随系统 */
+function readStoredTheme(): ThemeMode {
+  try {
+    const saved = localStorage.getItem('theme-mode');
+    return isThemeMode(saved) ? saved : 'auto';
+  } catch {
+    return 'auto';
+  }
+}
+
+function persistTheme(mode: ThemeMode) {
+  try {
+    localStorage.setItem('theme-mode', mode);
+  } catch {
+    // 无法持久化时仅本次会话生效
+  }
+}
+
+// 图标名不区分大小写：统一转成小写后查找，找不到再回退 Server。
+const iconLookup = new Map(Object.entries(iconMap).map(([name, icon]) => [name.toLowerCase(), icon]));
+
+// 解析品牌标识："图标名称|品牌文字"。没有 "|" 时整段都是文字，不显示图标。
 const headerParts = computed(() => {
-  const parts = cfg.HEADER_BRAND.split('|');
+  const raw = cfg.HEADER_BRAND.trim();
+  const separatorIndex = raw.indexOf('|');
+
+  if (separatorIndex === -1) {
+    return { icon: '', text: raw };
+  }
+
   return {
-    icon: parts[0] || '',
-    text: parts[1] || cfg.HEADER_BRAND
+    icon: raw.slice(0, separatorIndex).trim(),
+    text: raw.slice(separatorIndex + 1).trim()
   };
 });
 
 const headerIcon = computed(() => headerParts.value.icon);
 const headerText = computed(() => headerParts.value.text);
+const headerIconComponent = computed<Component>(() => {
+  if (!headerIcon.value) return Server;
+  return iconLookup.get(headerIcon.value.toLowerCase()) ?? Server;
+});
 
-// 主题图标
-const themeIcon = computed(() => {
+const themeIcon = computed<Component>(() => {
   switch (themeMode.value) {
-    case 'light': return Sun;
-    case 'dark': return Moon;
-    case 'auto': return Desktop;
-    default: return Desktop;
+    case 'light':
+      return Sun;
+    case 'dark':
+      return Moon;
+    default:
+      return Desktop;
   }
 });
 
-// 主题标题
 const themeTitle = computed(() => {
   switch (themeMode.value) {
-    case 'light': return '日间模式';
-    case 'dark': return '夜间模式';
-    case 'auto': return '跟随系统';
-    default: return '跟随系统';
+    case 'light':
+      return '日间模式';
+    case 'dark':
+      return '夜间模式';
+    default:
+      return '跟随系统';
   }
 });
 
-// 打开下拉菜单
-const openDropdown = () => {
+let closeTimer: ReturnType<typeof setTimeout> | undefined;
+
+function clearCloseTimer() {
+  if (closeTimer !== undefined) {
+    clearTimeout(closeTimer);
+    closeTimer = undefined;
+  }
+}
+
+function openDropdown() {
+  clearCloseTimer();
   isDropdownOpen.value = true;
-};
+}
 
-// 关闭下拉菜单
-const closeDropdown = () => {
-  // 添加小延迟确保动画平滑
-  setTimeout(() => {
+function closeDropdown() {
+  clearCloseTimer();
+  closeTimer = setTimeout(() => {
     isDropdownOpen.value = false;
-  }, 50);
-};
+    closeTimer = undefined;
+  }, 80);
+}
 
-// 移动端主题切换
-const toggleMobileTheme = () => {
+function closeDropdownNow() {
+  clearCloseTimer();
+  isDropdownOpen.value = false;
+}
+
+/** 焦点仍在主题菜单内部时保持展开，移出后延迟收起 */
+function handleFocusOut(event: FocusEvent) {
+  const menu = event.currentTarget as HTMLElement | null;
+  const nextTarget = event.relatedTarget as Node | null;
+  if (!menu || !nextTarget || !menu.contains(nextTarget)) {
+    closeDropdown();
+  }
+}
+
+function toggleMobileTheme() {
   const modes: ThemeMode[] = ['light', 'dark', 'auto'];
-  const currentIndex = modes.indexOf(themeMode.value);
-  const nextIndex = (currentIndex + 1) % modes.length;
+  const nextIndex = (modes.indexOf(themeMode.value) + 1) % modes.length;
   selectTheme(modes[nextIndex]);
-};
+}
 
-// 选择主题
-const selectTheme = (mode: ThemeMode) => {
+function selectTheme(mode: ThemeMode) {
   themeMode.value = mode;
-  isDropdownOpen.value = false; // 选择后关闭菜单
-  
-  // 保存到本地存储
-  localStorage.setItem('theme-mode', themeMode.value);
-  
-  // 应用主题
+  closeDropdownNow();
+  persistTheme(mode);
   applyTheme();
-};
+}
 
-// 应用主题
-const applyTheme = () => {
-  const root = document.documentElement;
-  
-  if (themeMode.value === 'auto') {
-    // 跟随系统
-    const isDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    if (isDark) {
-      root.classList.add('dark');
-      root.classList.remove('light');
-    } else {
-      root.classList.add('light');
-      root.classList.remove('dark');
-    }
-  } else if (themeMode.value === 'dark') {
-    root.classList.add('dark');
-    root.classList.remove('light');
-  } else {
-    root.classList.add('light');
-    root.classList.remove('dark');
-  }
-};
-
-// 监听系统主题变化
 const mediaQuery = window.matchMedia('(prefers-color-scheme: dark)');
-const handleSystemThemeChange = () => {
-  if (themeMode.value === 'auto') {
-    applyTheme();
-  }
-};
 
-// 点击回到主页
-const goHome = () => {
+function applyTheme() {
+  const root = document.documentElement;
+  const isDark = themeMode.value === 'dark' || (themeMode.value === 'auto' && mediaQuery.matches);
+
+  root.classList.toggle('dark', isDark);
+  root.classList.toggle('light', !isDark);
+  root.style.colorScheme = isDark ? 'dark' : 'light';
+}
+
+function handleSystemThemeChange() {
+  if (themeMode.value === 'auto') applyTheme();
+}
+
+function goHome() {
   window.scrollTo({ top: 0, behavior: 'smooth' });
-};
+}
 
 onMounted(() => {
-  // 从本地存储读取主题设置
-  const savedTheme = localStorage.getItem('theme-mode') as ThemeMode;
-  if (savedTheme && ['light', 'dark', 'auto'].includes(savedTheme)) {
-    themeMode.value = savedTheme;
-  }
-  
-  // 应用主题
+  // 首屏类名已由 index.html 中的内联脚本提前设置，这里负责同步状态和监听系统主题变化。
+  themeMode.value = readStoredTheme();
   applyTheme();
-  
-  // 监听系统主题变化
   mediaQuery.addEventListener('change', handleSystemThemeChange);
 });
 
 onUnmounted(() => {
-  // 清理监听器
+  clearCloseTimer();
   mediaQuery.removeEventListener('change', handleSystemThemeChange);
 });
 </script>
@@ -433,5 +474,31 @@ onUnmounted(() => {
   .mobile-only {
     display: none !important;
   }
+}
+
+/* 可访问性与原生按钮重置 */
+.header-content {
+  appearance: none;
+  -webkit-appearance: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+}
+
+.header-content:focus-visible,
+.theme-menu-item:focus-visible,
+.mobile-theme-btn:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
+}
+
+/* 收起状态下不可见的选项不应拦截点击 */
+.theme-menu-container:not(.expanded) .theme-menu-item:not(.is-active) {
+  pointer-events: none;
 }
 </style>

@@ -1,238 +1,207 @@
 # HomePage - 个人主页
 
-一个基于 Vue 3 + TypeScript + Vite 构建的现代化个人主页模板，支持响应式设计、主题切换、拖拽交互等功能。
+一个基于 Vue 3 + TypeScript + Vite 的静态个人主页：配置驱动的品牌/文案/字体、明暗主题、卡片分页和响应式布局，构建后可直接部署到 GitHub Pages 或任意静态托管。
+
+可选启用 **GitHub 管理员登录 + 在线卡片管理**：管理员在 Footer 的 `Settings` 里修改卡片并发布，**之后所有访客（未登录、无痕窗口、其他设备）刷新页面都能看到同一份最新公开内容**。支持把单张卡片勾选为「仅管理员可见」：这类卡片不会进入公开数据，只写入管理员 token 才能读取的 secret Gist。不提供游客设置、注册或多用户。
 
 ## ✨ 特性
 
-### 🎨 界面设计
-- **现代化 UI**：简洁美观的卡片式布局
-- **响应式设计**：完美适配桌面端、平板、手机
-- **主题切换**：支持明暗主题和跟随系统
-- **动画效果**：流畅的过渡动画和交互反馈
-
-### 🔧 技术特性
-- **Vue 3**：使用 Composition API 和 `<script setup>`
-- **TypeScript**：完整的类型支持
-- **Vite**：快速的构建工具
-- **图标系统**：基于 @vicons/fa 的图标库
-- **字体系统**：支持自定义字体加载
-
-### 📱 交互功能
-- **拖拽翻页**：支持鼠标拖拽和触摸滑动
-- **滚轮翻页**：触控板横向滚动支持
-- **分页导航**：点击分页点快速跳转
-- **链接跳转**：卡片点击打开外部链接
+- **界面**：卡片式导航、明暗主题（日间 / 夜间 / 跟随系统）、响应式排版，内容不足一屏时撑满，超出时自然纵向滚动。
+- **交互**：鼠标、触摸、触控笔统一走 Pointer Events，横向拖拽/轻扫翻页；支持触控板横向滚动和分页按钮（可键盘操作）。
+- **类型安全**：`npm run build` 会先执行 `vue-tsc` 类型检查，再交给 Vite 构建。
+- **字体**：支持 woff2 / woff / ttf / otf；同一字体只加载一次，失败自动回退到系统字体。
+- **可访问性**：语义化按钮/导航、ARIA 标签、键盘焦点样式；主题在首屏绘制前设置，避免闪白。
+- **共享卡片数据**：公开页面从固定公开 Gist 读取管理员已发布的公开卡片，仓库内置 JSON 仅作兜底；游客无需登录。
+- **仅管理员可见卡片**：每张卡片可单独勾选可见范围；admin 卡片只存 secret Gist，访客页面不请求、不渲染、不缓存。
+- **xicon 图标库**：卡片图标选择器内置与 NavHub 同源的 224 个 xicon 图标，支持中文/英文搜索、可视化预览；同时兼容旧版 IconMap 图标。
+- **NavHub 风格 Footer**：第一行版权/站点/作者，第二行公开社交链接 +（仅管理员）`Settings` + `Login` / `Exit`。
 
 ## 🚀 快速开始
 
-### 环境要求
-- Node.js >= 16.0.0
-- npm >= 8.0.0
+环境要求：Node.js >= 18（CI 使用 Node 20）、npm。
 
-### 安装依赖
 ```bash
-npm install
+npm install        # 安装依赖
+npm run dev        # 开发模式
+npm run type-check # 仅做类型检查
+npm run build      # 类型检查 + 生产构建到 dist/
+npm run preview    # 本地预览构建结果
 ```
 
-### 开发模式
-```bash
-npm run dev
-```
-
-### 构建生产版本
-```bash
-npm run build
-```
-
-### 预览构建结果
-```bash
-npm run preview
-```
+不配置任何环境变量时站点照常运行：Footer 不显示登录入口，卡片使用 `src/data/siteLinks.json` 内置数据。
 
 ## 📁 项目结构
 
 ```
-src/
-├── App.vue              # 主应用组件
-├── main.ts              # 应用入口文件
-├── config.ts            # 站点配置文件
-├── IconMap.ts           # 图标映射管理
-├── style.css            # 全局样式
-└── components/          # 组件目录
-    ├── HeaderBar.vue    # 头部导航栏
-    ├── IntroBlock.vue   # 首页介绍区块
-    ├── LinksBlock.vue   # 链接卡片区块
-    ├── FooterBar.vue    # 页脚组件
-    └── SocialLinks.vue  # 社交链接组件
+HomePage/
+├── .env.example                 # 前端公开环境变量示例（复制为 .env.local / .env.production.local）
+├── .github/workflows/pages.yml  # 类型检查/构建 → 部署 Web 分支 → Release
+├── cloudflare-worker/           # 独立 OAuth Worker（换取 token + 管理员白名单）
+│   ├── index.js / wrangler.toml / README.md
+├── public/
+│   ├── CNAME                    # GitHub Pages 自定义域名（默认 gw124.com）
+│   ├── .nojekyll
+│   ├── favicon.svg
+│   └── fonts/                   # 字体文件（brand.ttf 等）
+├── src/
+│   ├── App.vue
+│   ├── main.ts                  # 入口、字体加载、恢复登录、读取已发布卡片
+│   ├── config.ts                # 站点配置（标题/品牌/文案/页脚/字体）
+│   ├── IconMap.ts               # 可用的 Font Awesome 图标映射
+│   ├── env.d.ts                 # Vite / 字体清单 / 环境变量类型
+│   ├── style.css                # 全局样式、主题变量、响应式排版
+│   ├── data/
+│   │   ├── siteLinks.json       # 卡片内置默认值 / 网络失败兜底
+│   │   └── socialLinks.json     # Footer 第二行公开社交链接（只读、随构建打包）
+│   ├── services/
+│   │   ├── auth.ts              # GitHub OAuth 登录、state 校验、token 续期、管理员判定
+│   │   └── cards.ts             # 公开/私密 Gist 读取与发布、可见范围、校验、缓存
+│   ├── utils/
+│   │   ├── xicons.ts            # NavHub 同款内置 xicon 图标库（224 个 + 中文搜索别名）
+│   │   └── cardIcons.ts         # 卡片图标解析/搜索（兼容旧 IconMap）
+│   └── components/
+│       ├── HeaderBar.vue        # 品牌标识 + 主题切换
+│       ├── IntroBlock.vue       # 首页介绍
+│       ├── LinksBlock.vue       # 链接卡片分页 / 拖拽 / 滚轮
+│       ├── FooterBar.vue        # 版权、社交链接、Settings / Login / Exit
+│       ├── AdminPanel.vue       # 仅管理员可见的卡片管理面板
+│       └── IconPicker.vue       # xicon 图标选择弹窗（搜索 + 预览）
+├── index.html
+├── package.json / package-lock.json
+├── tsconfig.json / tsconfig.node.json
+└── vite.config.ts
 ```
 
 ## ⚙️ 配置说明
 
-### 站点配置 (`src/config.ts`)
+### 站点配置 `src/config.ts`
 
-#### 基础信息
-```typescript
-export const SITE_CONFIG = {
-  // 页面标题
-  PAGE_TITLE: 'Wen｜主页',
-  
-  // 头部品牌标识（格式：图标名称|品牌文字）
-  HEADER_BRAND: 'Pushed|人生寂寞，知己难求。',
-  
-  // 首页介绍
-  INTRO_TITLE: 'Hello World !',
-  INTRO_SUBTITLE: '一个建立于 21 世纪的小站，存活于互联网的边缘。',
-  
-  // 页脚信息
-  SITE_FOUNDED_DATE: '2025-10-01',
-  FOOTER_SITE: 'GW124.TOP',
-  FOOTER_SITE_URL: 'https://gw124.top/',
-  FOOTER_SOCIAL_ENABLED: true,
-}
-```
+所有可配置项都有类型注解和注释，主要包括：
 
-#### 字体配置
-```typescript
-// 全局字体
-GLOBAL_FONT: '',
+- `PAGE_TITLE`、`HEADER_BRAND`、`INTRO_TITLE`、`INTRO_SUBTITLE`
+- `SITE_FOUNDED_DATE`、`FOOTER_SITE`、`FOOTER_SITE_URL`、`FOOTER_SOCIAL_ENABLED`
+- `GLOBAL_FONT` 及各模块专用字体：`HEADER_FONT`、`INTRO_TITLE_FONT`、`INTRO_SUBTITLE_FONT`、`FOOTER_SITE_FONT`、`FOOTER_LINKS_FONT`、`FOOTER_COPYRIGHT_FONT`、`FOOTER_SOCIAL_FONT`
 
-// 专用字体
-HEADER_FONT: '',
-INTRO_TITLE_FONT: 'brand',
-INTRO_SUBTITLE_FONT: '',
-FOOTER_SITE_FONT: '',
-FOOTER_LINKS_FONT: '',
-FOOTER_COPYRIGHT_FONT: 'brand',
-FOOTER_SOCIAL_FONT: 'brand'
-```
+`HEADER_BRAND` 格式：
 
-### 数据文件
+- `'Pushed|人生寂寞，知己难求。'`：前半部分是图标名，后半部分是文字；图标名不区分大小写。
+- `'Wen Home'`：没有 `|`，整段作为文字，不显示图标。
 
-#### 站点链接 (`public/assets/siteLinks.json`)
+`SITE_FOUNDED_DATE` 支持 `'2025'`、`'2025-10-01'`、`'2025/10/01'`，只比较年份：建站当年显示单年，之后显示 `建站年份-当前年份`。
+
+> 修改 `PAGE_TITLE` 等页面级文案后，`document.title` 会在运行时更新；`index.html` 里的 `<title>` 和 description 是未执行 JS / 搜索引擎抓取时的静态回退，建议同步修改。
+
+### 链接数据
+
+- **线上公开卡片（所有访客可见）**：管理员在 `Settings` 面板编辑并发布到公开 Gist 的 `homepage-cards.json`。这里只包含 `visibility: public` 的卡片，页面启动时匿名读取；读取成功会写入本机缓存加速下次打开。
+- **仅管理员可见卡片**：勾选后 `visibility: admin`，只写入描述为 `HomePage Private Cards` 的 secret Gist（`homepage-cards-private.json`）。访客没有 token，既发现不了也读取不到；管理员登录后首页和管理面板会额外加载并显示这些卡片。
+- **内置默认 / 兜底**：`src/data/siteLinks.json`。Gist 尚未创建、网络异常或数据非法时使用。
+- **公开社交链接**：`src/data/socialLinks.json`，显示在 Footer 第二行，始终公开且不依赖登录。
+
+站点卡片结构：
+
 ```json
 [
   {
     "icon": "Blog",
     "name": "博客",
     "description": "个人博客，分享美好生活。",
-    "link": "https://blog.gw124.top/"
+    "link": "https://blog.gw124.com/",
+    "visibility": "public"
   }
 ]
 ```
 
-#### 社交链接 (`public/assets/socialLinks.json`)
-```json
-[
-  {
-    "name": "Github",
-    "icon": "Github",
-    "url": "https://github.com/GWen124/HomePage"
-  }
-]
-```
+内置默认 `src/data/siteLinks.json` 可以省略 `visibility`（默认按 `public` 处理）。`icon` 可填 `src/utils/xicons.ts` 中的任意 xicon 名称（也兼容 `xicon:图标名` 前缀和旧 `IconMap.ts` 里的图标名），找不到时回退 `Link`；社交链接回退 `Envelope`。每页卡片数量由窗口宽度决定：≤480px 为 1 列 3 张，481–768px 为 2 列 4 张，>768px 为 3 列 6 张；窗口缩放或设备旋转后实时更新并尽量停留在原来的那一批链接。
 
-## 🎨 自定义指南
+在线发布时会校验：名称必填且 ≤100 字、描述 ≤300 字、图标名 ≤100 字、链接必须是完整的 `http://` 或 `https://` 地址且不含账号密码、可见范围只能是 `public` / `admin`、最多 100 张卡片。任何一张不合法都会整体拒绝发布。
+
+> 隐私边界：`admin` 卡片不进入公开 Gist、匿名 API 和前端缓存，访客页面拿不到；但 GitHub 的 secret Gist 属于“不公开列出”，并不是端到端加密存储，拿到链接且未登录 GitHub 的极少数情况下仍可能被读取。请不要把密码、Token 等高敏凭据写进卡片。
+
+### 管理员登录与在线发布卡片
+
+此功能需要三类公开配置（前端）和两个外部资源（GitHub OAuth App、Cloudflare Worker）。前端变量示例见 `.env.example`，Worker 部署详见 [`cloudflare-worker/README.md`](./cloudflare-worker/README.md)。
+
+**数据流：**
+
+1. 管理员点击 Footer 的 `Login` → GitHub OAuth 授权。
+2. 浏览器把授权码交给 Cloudflare Worker，由 Worker 用服务端 Secret 换 token 并校验 GitHub 用户名在 `ADMIN_USERS` 白名单中。
+3. 登录后 Footer 出现 `Settings` / `Exit`；`Settings` 中新增、编辑、删除、上移/下移卡片，并在每张卡片上勾选「所有访客可见 / 仅管理员可见」，点击「保存并发布」。
+4. 前端按可见范围拆分：`public` 卡片写入固定 **public Gist**（描述 `HomePage Public Cards`、文件 `homepage-cards.json`）；完整列表（含 `admin` 卡片）写入 **secret Gist**（描述 `HomePage Private Cards`、文件 `homepage-cards-private.json`）。公开 Gist 永远不包含 `visibility=admin` 的卡片。
+5. 第一次保存自动创建对应 Gist，之后始终 PATCH 同一个 Gist。保存后校验公开匿名读取和私密 token 读取都已拿到新版本，才提示成功并更新当前页面。
+6. 任意访客打开站点时匿名读取公开 Gist，**不需要登录、不读取管理员的 localStorage**。localStorage 仅保存管理员自己的 token 与已发布的公开缓存，不缓存私密卡片。管理员退出后内存中的私密卡片立即清除，首页回到公开视图。
+
+> Gist 是公开的，只放本来就要展示的卡片链接；不要在里面放私密网址或凭据。`gist` scope 允许管理该 GitHub 账号的 Gist，token 保存在管理员浏览器 localStorage 中；请勿在站点引入不可信第三方脚本。
+
+**前端环境变量（公开值）：**
+
+| 变量 | 说明 |
+| --- | --- |
+| `VITE_OAUTH_CLIENT_ID` | GitHub OAuth App Client ID；留空则不启用登录 |
+| `VITE_OAUTH_WORKER_URL` | Cloudflare Worker 地址，例如 `https://homepage-oauth.xxx.workers.dev` |
+| `VITE_OAUTH_REDIRECT_URI` | OAuth 回调地址，必须与 OAuth App 的 Authorization callback URL 完全一致；留空取当前站点地址 |
+| `VITE_ADMIN_GITHUB_USER` | 显示设置入口的管理员 GitHub 用户名，默认 `GWen124`（需与 Worker `ADMIN_USERS` 一致） |
+| `VITE_CARDS_GIST_OWNER` | 公开 Gist 拥有者用户名，默认同管理员用户名 |
+| `VITE_CARDS_GIST_ID` | 可选。首次保存后得到的固定 Gist ID；配置后访客直接读取它，不再调用匿名发现接口 |
+
+`GITHUB_CLIENT_SECRET` 只保存在 Cloudflare Worker Secret 中，绝不能写进前端环境变量或仓库。
 
 ### 添加新图标
-1. 在 `src/IconMap.ts` 中导入图标：
-```typescript
-import { NewIcon } from '@vicons/fa';
 
-export const siteIcon: Record<string, Component> = {
-  // ... 现有图标
-  NewIcon,
-};
-```
-
-2. 在配置文件中使用：
-```typescript
-HEADER_BRAND: 'NewIcon|我的品牌',
-```
-
-### 添加新链接
-在 `public/assets/siteLinks.json` 中添加新条目：
-```json
-{
-  "icon": "IconName",
-  "name": "链接名称",
-  "description": "链接描述",
-  "link": "https://example.com"
-}
-```
+- **卡片图标**：使用 `Settings → 图标（xicon）` 弹出选择器，内置 224 个 NavHub 同源 xicon 图标，支持中文别名搜索（如「首页」「邮箱」「音乐」「火箭」「设置」）和英文名搜索。图标数据/中文别名维护在 `src/utils/xicons.ts`，卡片图标解析和旧 `siteIcon` 兼容在 `src/utils/cardIcons.ts`。若要在库中新增图标，按 `xicons.ts` 现有写法从 `@vicons/fa` 导入并登记到 `xiconMap`、导出列表及搜索别名。
+- **品牌/页眉图标**：仍可在 `src/IconMap.ts` 的 `siteIcon` 中登记，供 `HEADER_BRAND` 使用；`IconMap.ts` 中不在 xicon 库里的旧图标也会作为卡片图标的兼容选项出现。
 
 ### 自定义字体
-1. 将字体文件放入 `public/fonts/` 目录
-2. 在配置中设置字体名称：
-```typescript
-GLOBAL_FONT: 'CustomFont',
-INTRO_TITLE_FONT: 'CustomFont',
-```
+
+1. 将字体文件放到 `public/fonts/`，文件名（不含扩展名）就是配置里的字体名。例如文件 `MyFont.woff2` 对应 `INTRO_TITLE_FONT: 'MyFont'`。
+2. 支持 `.woff2`、`.woff`、`.ttf`、`.otf`。同一字体有多个格式时按 `woff2 → woff → ttf → otf` 自动选用优先级最高的一个。
+3. 开发模式新增/删除字体后需重启 `npm run dev`；构建时会重新扫描 `public/fonts/` 生成清单。
+4. 字体名区分大小写。字体加载失败或字段留空时自动回退到上一级字体/系统字体，不阻塞页面。
+
+页脚字体优先级：
+
+- 版权区域：`FOOTER_COPYRIGHT_FONT` → `GLOBAL_FONT`
+- 文字链接：`FOOTER_LINKS_FONT` 优先级最高；未设置时 Powered by Wen 跟随 `FOOTER_COPYRIGHT_FONT`
+- 站点名链接：`FOOTER_LINKS_FONT` → `FOOTER_SITE_FONT` → `FOOTER_COPYRIGHT_FONT` → `GLOBAL_FONT`
+- Footer 第二行（社交链接与 Settings/Login/Exit）：`FOOTER_SOCIAL_FONT` → `GLOBAL_FONT`
 
 ### 主题定制
-修改 `src/style.css` 中的 CSS 变量：
-```css
-:root {
-  --bg-color: #ffffff;
-  --text-color: #222222;
-  --text-muted: #666666;
-  --border-color: #e5e5e5;
-  --card-bg: #ffffff;
-  --card-border: rgba(0,0,0,0.10);
-  --shadow: inset 0 1px 0 rgba(255,255,255,0.8), inset 0 -2px 4px rgba(0,0,0,0.06);
-}
-```
 
-## 📱 响应式设计
-
-### 断点设置
-- **手机端** (≤480px)：1列布局，3个卡片/页
-- **平板竖屏** (481-768px)：2列布局，4个卡片/页
-- **平板横屏** (769-1024px)：3列布局，6个卡片/页
-- **桌面端** (≥1025px)：3列布局，6个卡片/页
-
-### 交互适配
-- **桌面端**：鼠标拖拽、滚轮翻页、悬浮效果
-- **移动端**：触摸滑动、点击翻页、优化触摸反馈
-
-## 🔧 技术栈
-
-- **框架**：Vue 3.4.21
-- **语言**：TypeScript
-- **构建**：Vite 5.2.0
-- **图标**：@vicons/fa 0.12.0
-- **样式**：CSS3 + CSS 变量
+颜色变量在 `src/style.css` 的 `:root` 与 `.dark` 中：`--bg-color`、`--text-color`、`--text-muted`、`--border-color`、`--card-bg`、`--card-border`、`--shadow`。主题选择保存在 `localStorage` 的 `theme-mode`（`light` / `dark` / `auto`）。
 
 ## 📦 部署
 
-### GitHub Pages
-项目已配置 GitHub Actions 自动部署：
-- 推送到 `main` 分支自动触发构建
-- 构建结果部署到 `Web` 分支
-- 支持 GitHub Pages 发布
+`.github/workflows/pages.yml` 在 push 到 `main` 或手动触发时：
 
-### 手动部署
-```bash
-# 构建项目
-npm run build
+1. `npm ci` → `npm run build`（含类型检查）→ 上传 `dist/` 产物；
+2. 部署 job 将**纯构建产物**整体替换到 `Web` 分支根目录并提交（不包含源码、`node_modules` 或重复的 `dist/` 目录）；
+3. 发布 job 用同一份产物创建 `homepage-v<run_number>.zip` 并发布 GitHub Release（自动生成发布说明）。
 
-# 将 dist/ 目录内容部署到服务器
-```
+首次使用需在仓库 `Settings → Pages` 选择 `Deploy from a branch`，分支选 `Web`、目录选 `/ (root)`。
 
-## 🤝 贡献
+**启用线上管理员功能：**
 
-欢迎提交 Issue 和 Pull Request！
+1. 按 [`cloudflare-worker/README.md`](./cloudflare-worker/README.md) 创建 GitHub OAuth App、部署 Worker，并配置 `GITHUB_CLIENT_SECRET`、`ADMIN_USERS`、`ALLOWED_ORIGINS`。
+2. 在 GitHub 仓库 `Settings → Secrets and variables → Actions → Variables` 新建与 `.env.example` 同名的公开变量（`VITE_OAUTH_CLIENT_ID`、`VITE_OAUTH_WORKER_URL`、`VITE_OAUTH_REDIRECT_URI`、`VITE_ADMIN_GITHUB_USER`、`VITE_CARDS_GIST_OWNER`，`VITE_CARDS_GIST_ID` 可留到首次发布后再补）。Workflow 构建时会读取这些 Variables。
+3. push 到 `main`，等待构建部署完成。Footer 应出现 `Login`。
+4. 用管理员 GitHub 账号登录 → `Settings` → 添加/修改卡片 → `保存并发布`。首次保存自动创建公开 Gist；之后把它的 ID 填入 `VITE_CARDS_GIST_ID` 并重新运行部署可让访客少调用一次匿名发现接口。
+5. 用无痕窗口（不登录）打开站点验证看到最新卡片。
+
+- 本地开发也可以复制 `.env.example` 为 `.env.local` 填写，`npm run build` 时会打包进去（仅公开值）。
+- `public/CNAME` 默认是 `gw124.com`，使用自己的域名请修改它；如果使用 `https://<user>.github.io/<repo>/` 项目页，请删除 `public/CNAME`，并用 `BASE_PATH=/<repo>/ npm run build` 构建（或在 workflow 的构建步骤设置 `BASE_PATH`）。
+- `public/.nojekyll` 会随构建复制到 `Web` 分支。
+- 本地手动部署：`npm run build` 后将 `dist/` 内容上传到静态服务器即可（构建时注入的环境变量会一起打包）。
+
+## 🔧 技术栈
+
+- Vue 3（Composition API + `<script setup>`）
+- TypeScript 5.9 + vue-tsc
+- Vite 5
+- `@vicons/fa` / `@vicons/utils`
+- CSS 变量 + Grid/Flex
+- Cloudflare Workers（仅 OAuth token 交换/续期/白名单）
+- GitHub Gist API（公开卡片存储）
 
 ## 📄 许可证
 
-MIT License
-
-## 🔗 相关链接
-
-- [Vue 3 文档](https://vuejs.org/)
-- [Vite 文档](https://vitejs.dev/)
-- [@vicons/fa 图标库](https://www.xicons.org/)
-- [项目演示](https://gw124.top/)
-
----
-
-**HomePage** - 让个人主页更简单、更美观、更现代。
+[MIT](./LICENSE)

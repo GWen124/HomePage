@@ -1,578 +1,624 @@
 <template>
-  <section class="site-links">
+  <section class="site-links" aria-label="站点链接">
     <div class="container">
-      <div class="links-viewport" ref="viewport" 
-           @pointerdown="handlePointerDown" @pointermove="handlePointerMove" @pointerup="handlePointerUp" @pointercancel="handlePointerUp" 
-           @mousedown="handleMouseDown" @mousemove="handleMouseMove" @mouseup="handleMouseUp" @mouseleave="handleMouseLeave"
-           @touchstart="handleTouchStart" @touchmove="handleTouchMove" @touchend="handleTouchEnd"
-           @wheel="handleWheel">
-               <div class="links-track" :style="{ transform: `translateX(calc(-${page*100}% + ${dx}px))` }">
-                 <div class="grid" v-for="(group, gi) in paged" :key="gi" :style="{ gridTemplateColumns: `repeat(${currentColumns}, 1fr)` }">
-           <a v-for="(item, idx) in group" :key="item.name + idx" class="link-card" :href="item.link" target="_blank" rel="noopener" :class="{ 'is-placeholder': !item.name }" @click="handleCardClick($event, item)">
-          <Icon size="35">
-            <component :is="iconMap[item.icon] || Link" />
-          </Icon>
-          <h3>{{ item.name }}</h3>
-          <p>{{ item.description }}</p>
-            </a>
+      <div
+        ref="viewport"
+        class="links-viewport"
+        :class="{ 'is-dragging': dragging }"
+        @pointerdown="handlePointerDown"
+        @pointermove="handlePointerMove"
+        @pointerup="handlePointerUp"
+        @pointercancel="handlePointerCancel"
+        @lostpointercapture="handleLostPointerCapture"
+        @dragstart.prevent
+        @wheel="handleWheel"
+      >
+        <div class="links-track" :style="{ transform: `translateX(calc(-${page * 100}% + ${dx}px))` }">
+          <div
+            v-for="(group, gi) in paged"
+            :key="gi"
+            class="grid"
+            :style="{ gridTemplateColumns: `repeat(${currentColumns}, 1fr)` }"
+            :inert="gi !== page"
+            :aria-hidden="gi !== page"
+          >
+            <template
+              v-for="(item, idx) in group"
+              :key="item.isPlaceholder ? `placeholder-${gi}-${idx}` : `${item.link}-${idx}`"
+            >
+              <div v-if="item.isPlaceholder" class="link-card is-placeholder" aria-hidden="true"></div>
+              <a
+                v-else
+                class="link-card"
+                :href="item.link"
+                target="_blank"
+                rel="noopener noreferrer"
+                @click="handleCardClick"
+              >
+                <Icon size="35">
+                  <component :is="resolveCardIcon(item.icon)" />
+                </Icon>
+                <h3>{{ item.name }}</h3>
+                <p>{{ item.description }}</p>
+              </a>
+            </template>
           </div>
         </div>
       </div>
-             <div class="links-dots">
-               <div class="dot" v-for="i in totalPages" :key="i" :class="{ active: i-1===page }" @click="go(i-1)"></div>
-             </div>
+
+      <p v-if="links.length === 0" class="links-empty">暂无链接</p>
+
+      <nav v-if="totalPages > 1" class="links-dots" aria-label="链接分页">
+        <button
+          v-for="n in totalPages"
+          :key="n"
+          type="button"
+          class="dot"
+          :class="{ active: n - 1 === page }"
+          :aria-label="`第 ${n} 页，共 ${totalPages} 页`"
+          :aria-current="n - 1 === page ? 'page' : undefined"
+          @click="go(n - 1)"
+        ></button>
+      </nav>
     </div>
   </section>
 </template>
 
 <script setup lang="ts">
-import { ref, onMounted, onUnmounted, computed } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Icon } from '@vicons/utils';
-import { Link } from '@vicons/fa';
-import { siteIcon as iconMap } from '../IconMap';
+import { cardsState, type SiteLinkItem } from '../services/cards';
+import { isAdmin } from '../services/auth';
+import { resolveCardIcon } from '../utils/cardIcons';
 
-type LinkItem = { icon: string; name: string; description: string; link: string; isPlaceholder?: boolean };
-const links = ref<LinkItem[]>([]);
+type LinkItem = SiteLinkItem & { isPlaceholder?: boolean };
+type Layout = { columns: number; pageSize: number };
+
+// 初始为构建内置卡片；启动后替换为公开 Gist 里的已发布公开卡片。
+// 管理员登录后额外使用完整列表（公开 + 仅管理员可见）；退出后自动回到公开列表。
+const links = computed<readonly SiteLinkItem[]>(() =>
+  isAdmin.value && cardsState.adminLoaded && cardsState.adminLinks
+    ? cardsState.adminLinks
+    : cardsState.links
+);
 const page = ref(0);
-const pageSize = ref(8);
 const dx = ref(0);
 const dragging = ref(false);
-const startX = ref(0);
 const viewport = ref<HTMLElement | null>(null);
+const viewportWidth = ref(typeof window === 'undefined' ? 1024 : window.innerWidth);
 
-// 响应式每页卡片数量
-const updatePageSize = () => {
-  const width = window.innerWidth;
-  const height = window.innerHeight;
-  const isLandscape = width > height;
-  
-  if (width <= 480) {
-    // 手机端：1列3行 = 3个卡片
-    pageSize.value = 3;
-  } else if (width <= 768) {
-    // 平板竖屏：2列2行 = 4个卡片
-    pageSize.value = 4;
-  } else if (width <= 1024 && isLandscape) {
-    // 平板横屏：3列2行 = 6个卡片
-    pageSize.value = 6;
-  } else {
-    // 桌面端：3列2行 = 6个卡片
-    pageSize.value = 6;
+/**
+ * 唯一的分页/列数断点来源。
+ * CSS 只负责样式，不再单独用另一套媒体查询决定列数。
+ */
+const layout = computed<Layout>(() => {
+  const width = viewportWidth.value;
+  if (width <= 480) return { columns: 1, pageSize: 3 };
+  if (width <= 768) return { columns: 2, pageSize: 4 };
+  return { columns: 3, pageSize: 6 };
+});
+
+const currentColumns = computed(() => layout.value.columns);
+const pageSize = computed(() => layout.value.pageSize);
+
+const paged = computed<LinkItem[][]>(() => {
+  const size = pageSize.value;
+  const result: LinkItem[][] = [];
+
+  for (let i = 0; i < links.value.length; i += size) {
+    result.push(links.value.slice(i, i + size));
   }
-  
-  // 如果当前页超出范围，重置到第一页
-  if (page.value >= totalPages.value) {
+
+  // 最后一页用不可见占位项补齐，保持分页时卡片区域高度稳定。
+  const last = result[result.length - 1];
+  if (last && last.length < size) {
+    const placeholders: LinkItem[] = Array.from({ length: size - last.length }, () => ({
+      icon: '',
+      name: '',
+      description: '',
+      link: '',
+      visibility: 'public',
+      isPlaceholder: true
+    }));
+    result[result.length - 1] = last.concat(placeholders);
+  }
+
+  return result;
+});
+
+const totalPages = computed(() => paged.value.length);
+
+// 远端卡片数量变化（首次读取完成或管理员刚发布）后，把页码夹回有效范围。
+watch(totalPages, (count) => {
+  if (count === 0) {
     page.value = 0;
-  }
-};
-
-const paged = computed(() => {
-  const res: LinkItem[][] = [];
-  for (let i = 0; i < links.value.length; i += pageSize.value) {
-    res.push(links.value.slice(i, i + pageSize.value));
-  }
-  // 统一每页卡片数量，最后一页用占位补齐，保证网格高度一致
-  const last = res[res.length - 1];
-  if (last && last.length < pageSize.value) {
-    const placeholders: LinkItem[] = Array(pageSize.value - last.length)
-      .fill(null)
-      .map(() => ({ icon: '', name: '', description: '', link: 'javascript:void(0)' }));
-    res[res.length - 1] = last.concat(placeholders);
-  }
-  return res.length ? res : [[]];
-});
-const totalPages = computed(()=> paged.value.length);
-
-// 响应式列数计算
-const currentColumns = computed(() => {
-  const width = window.innerWidth;
-  const height = window.innerHeight;
-  const isLandscape = width > height;
-  
-  if (width <= 480) {
-    return 1; // 手机端：1列
-  } else if (width <= 768) {
-    return 2; // 平板竖屏：2列
-  } else if (width <= 1024 && isLandscape) {
-    return 3; // 平板横屏：3列
-  } else {
-    return 3; // 桌面端：3列
+    dx.value = 0;
+  } else if (page.value >= count) {
+    page.value = count - 1;
+    dx.value = 0;
   }
 });
 
-  // 简化的翻页函数
-  function go(i:number){ 
-    if (i >= 0 && i < totalPages.value) {
-      page.value = i;
-      dx.value = 0;
-    }
-  }
-
-// 统一的拖拽处理逻辑
-function startDrag(e: MouseEvent | PointerEvent) {
-  const target = e.target as HTMLElement;
-  
-  // 检查是否应该阻止拖拽
-  const shouldBlockDrag = target.closest('.link-card') || 
-                         target.closest('.links-dots') ||
-                         target.closest('.site-footer') ||
-                         !target.closest('.links-viewport');
-  
-  if (shouldBlockDrag) return;
-  
-  e.preventDefault();
-  dragging.value = true;
-  startX.value = e.clientX;
-  
-  if (viewport.value) {
-    if (e instanceof PointerEvent) {
-      viewport.value.setPointerCapture(e.pointerId);
-    } else {
-      viewport.value.style.cursor = 'grabbing';
-    }
-  }
-}
-
-// 移动端触摸处理状态
-const touchState = ref({
-  startX: 0,
-  startY: 0,
-  isDragging: false,
-  startTime: 0,
-  lastMoveTime: 0
-});
-
-function handleTouchStart(e: TouchEvent) {
-  const target = e.target as HTMLElement;
-  
-  // 点击分页点时不触发拖拽
-  if (target.closest('.links-dots')) {
-    return;
-  }
-  
-  touchState.value.startX = e.touches[0].clientX;
-  touchState.value.startY = e.touches[0].clientY;
-  touchState.value.startTime = Date.now();
-  touchState.value.isDragging = false;
-  
-  // 不立即阻止默认行为，让系统判断是否为滚动
-}
-
-function handleTouchMove(e: TouchEvent) {
-  if (!e.touches[0]) return;
-  
-  const now = Date.now();
-  const touchX = e.touches[0].clientX;
-  const touchY = e.touches[0].clientY;
-  const deltaX = Math.abs(touchX - touchState.value.startX);
-  const deltaY = Math.abs(touchY - touchState.value.startY);
-  
-  // 节流处理，避免过于频繁的更新
-  if (now - touchState.value.lastMoveTime < 16) { // 60fps
-    return;
-  }
-  touchState.value.lastMoveTime = now;
-  
-  // 如果水平移动距离大于垂直移动距离，认为是翻页手势
-  if (deltaX > deltaY && deltaX > 12) {
-    touchState.value.isDragging = true;
-    e.preventDefault();
-    
-    if (!dragging.value) {
-      dragging.value = true;
-      startX.value = touchState.value.startX;
-    }
-    
-    // 使用更平滑的移动计算
-    const moveDistance = touchX - startX.value;
-    dx.value = moveDistance * 0.8; // 添加阻尼效果，让滑动更丝滑
-  }
-}
-
-function handleTouchEnd(e: TouchEvent) {
-  const touchDuration = Date.now() - touchState.value.startTime;
-  
-  // 若未进入拖拽状态，保持点击行为（打开链接）
-  if (!touchState.value.isDragging) {
-    return;
-  }
-  
-  if (!dragging.value) return;
-  dragging.value = false;
-  touchState.value.isDragging = false;
-  
-  // 根据滑动距离和速度决定是否翻页
-  const moveDistance = Math.abs(dx.value);
-  const moveSpeed = moveDistance / Math.max(touchDuration, 1); // 像素/毫秒
-  
-  // 动态阈值：距离大于30px 或 速度大于0.5px/ms
-  const threshold = moveSpeed > 0.5 ? 15 : 30;
-  
-  if (moveDistance > threshold) {
-    if (dx.value < 0 && page.value < totalPages.value - 1) {
-      page.value++;
-    } else if (dx.value > 0 && page.value > 0) {
-      page.value--;
-    }
-  }
-  dx.value = 0;
-}
-
-function handleDrag(e: MouseEvent | PointerEvent) {
-  if (!dragging.value) return;
-  
-  const target = e.target as HTMLElement;
-  const shouldBlockDrag = target.closest('.site-footer') || 
-                         !target.closest('.links-viewport');
-  
-  if (shouldBlockDrag) return;
-  
-  e.preventDefault();
-  dx.value = e.clientX - startX.value;
-  
-  // 如果移动距离很小，不显示拖拽效果
-  if (Math.abs(dx.value) < 5) {
+function go(index: number) {
+  if (index >= 0 && index < totalPages.value) {
+    page.value = index;
     dx.value = 0;
   }
 }
 
-function endDrag() {
-  if (!dragging.value) return;
+/* ------------------------------ 响应式布局 ------------------------------ */
+
+function releaseCapture(pointerId: number) {
+  const el = viewport.value;
+  if (!el) return;
+  try {
+    if (el.hasPointerCapture(pointerId)) el.releasePointerCapture(pointerId);
+  } catch {
+    // 指针可能已经失效，忽略即可
+  }
+}
+
+function cancelActiveDrag() {
+  if (activePointerId !== null) {
+    const pointerId = activePointerId;
+    activePointerId = null;
+    releaseCapture(pointerId);
+  }
+  dragDirection = null;
   dragging.value = false;
-  
-  if (viewport.value) {
-    viewport.value.style.cursor = 'grab';
-  }
-  
-  // 根据拖拽距离决定翻页阈值（鼠标10px，触控80px）
-  const threshold = 10;
-  
-  if (Math.abs(dx.value) > threshold) {
-    if (dx.value < 0 && page.value < totalPages.value - 1) {
-      page.value++;
-    } else if (dx.value > 0 && page.value > 0) {
-      page.value--;
-    }
-  }
   dx.value = 0;
 }
 
-// 处理卡片点击事件
-function handleCardClick(e: Event, item: LinkItem) {
-  // 如果是占位卡片，阻止点击
-  if (!item.name || item.isPlaceholder) {
-    e.preventDefault();
-    return;
-  }
-  
-  // 如果正在拖拽或移动距离较大，阻止点击
-  if (dragging.value || Math.abs(dx.value) > 8) {
-    e.preventDefault();
-    return;
-  }
-  
-  // 检查是否为快速点击（短时间内的点击）
-  const clickDuration = Date.now() - touchState.value.startTime;
-  if (clickDuration < 200 && clickDuration > 0) {
-    // 快速点击，允许跳转
-    return;
-  }
-  
-  // 允许正常跳转
-  // 不需要 preventDefault()，让浏览器正常处理链接跳转
+function syncLayout() {
+  const firstVisibleIndex = page.value * pageSize.value;
+
+  cancelActiveDrag();
+  viewportWidth.value = window.innerWidth;
+
+  const newPageSize = pageSize.value;
+  const lastPage = Math.max(0, totalPages.value - 1);
+
+  // 断点切换后仍停留在原来那批链接附近，而不是跳回第一页。
+  page.value = firstVisibleIndex > 0 ? Math.min(Math.floor(firstVisibleIndex / newPageSize), lastPage) : 0;
 }
 
-// 事件处理器
-function handlePointerDown(e: PointerEvent) {
-  startDrag(e);
+let resizeFrame = 0;
+function handleResize() {
+  if (resizeFrame) return;
+  resizeFrame = requestAnimationFrame(() => {
+    resizeFrame = 0;
+    syncLayout();
+  });
 }
 
-function handlePointerMove(e: PointerEvent) {
-  handleDrag(e);
+/* ------------------------------ 指针拖拽翻页 ------------------------------ */
+
+// 只用 Pointer Events 一套逻辑：鼠标、触摸、触控笔走同一条路径。
+const DRAG_START_DISTANCE = 8; // 超过该位移才判定为拖拽，避免点击被吃掉
+const WHEEL_GESTURE_GAP = 200; // 两次滚轮手势之间超过该时间视为新手势
+const WHEEL_FLIP_DISTANCE = 50; // 累计横向滚动超过该值翻一页
+
+let activePointerId: number | null = null;
+let dragDirection: 'horizontal' | null = null;
+let startX = 0;
+let startY = 0;
+let dragStartedAt = 0;
+let suppressClickUntil = 0;
+
+function edgeResistance(delta: number): number {
+  const atFirstPage = page.value <= 0 && delta > 0;
+  const atLastPage = page.value >= totalPages.value - 1 && delta < 0;
+  return atFirstPage || atLastPage ? delta * 0.25 : delta;
 }
 
-function handlePointerUp() {
-  endDrag();
+function handlePointerDown(event: PointerEvent) {
+  // 只响应主键/主触点；多指时忽略后续手指。
+  if (event.pointerType === 'mouse' && event.button !== 0) return;
+  if (activePointerId !== null) return;
+  if (totalPages.value <= 1) return;
+
+  activePointerId = event.pointerId;
+  dragDirection = null;
+  startX = event.clientX;
+  startY = event.clientY;
+  dragStartedAt = performance.now();
+  dragging.value = false;
+  dx.value = 0;
 }
 
-function handleMouseDown(e: MouseEvent) {
-  startDrag(e);
-}
+function handlePointerMove(event: PointerEvent) {
+  if (event.pointerId !== activePointerId) return;
 
-function handleMouseMove(e: MouseEvent) {
-  handleDrag(e);
-}
+  const deltaX = event.clientX - startX;
+  const deltaY = event.clientY - startY;
 
-function handleMouseUp() {
-  endDrag();
-}
+  if (dragDirection === null) {
+    if (Math.abs(deltaX) < DRAG_START_DISTANCE && Math.abs(deltaY) < DRAG_START_DISTANCE) return;
 
-function handleMouseLeave() {
-  if (dragging.value) {
-    endDrag();
-  }
-}
-
-// 触控板/鼠标滚轮横向滑动（macOS 触控板支持）
-const wheelState = ref({
-  lastTime: 0,
-  cooldown: 500 // 500ms冷却时间，确保只能一页一页翻
-});
-
-function handleWheel(e: WheelEvent) {
-  // 仅在横向滚动明显时触发，避免与页面纵向滚动冲突
-  if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
-    e.preventDefault();
-    
-    const now = Date.now();
-    
-    // 检查冷却时间，确保只能一页一页翻
-    if (now - wheelState.value.lastTime < wheelState.value.cooldown) {
+    // 纵向手势交给浏览器滚动页面，不进入横向拖拽。
+    if (Math.abs(deltaY) > Math.abs(deltaX)) {
+      activePointerId = null;
+      dragging.value = false;
+      dx.value = 0;
+      suppressClickUntil = performance.now() + 300;
       return;
     }
-    
-    // 更新最后翻页时间
-    wheelState.value.lastTime = now;
-    
-    // 限制翻页：只能一页一页翻
-    if (e.deltaX > 0 && page.value < totalPages.value - 1) {
-      page.value++;
-    } else if (e.deltaX < 0 && page.value > 0) {
-      page.value--;
+
+    dragDirection = 'horizontal';
+    dragging.value = true;
+    dragStartedAt = performance.now();
+    try {
+      viewport.value?.setPointerCapture(event.pointerId);
+    } catch {
+      // 某些环境不支持指针捕获时仍然可以在元素内拖动
     }
+  }
+
+  event.preventDefault();
+  dx.value = edgeResistance(deltaX);
+}
+
+function finishPointer(event: PointerEvent, commit: boolean) {
+  if (event.pointerId !== activePointerId) return;
+
+  const pointerId = event.pointerId;
+  const rawDelta = event.clientX - startX;
+  const elapsed = Math.max(performance.now() - dragStartedAt, 1);
+  const wasHorizontalDrag = dragDirection === 'horizontal' && dragging.value;
+
+  activePointerId = null;
+  dragDirection = null;
+  dragging.value = false;
+
+  if (wasHorizontalDrag) {
+    suppressClickUntil = performance.now() + 300;
+
+    if (commit) {
+      const velocity = Math.abs(rawDelta) / elapsed; // px/ms
+      const distanceThreshold = Math.min(80, Math.max(40, viewportWidth.value * 0.12));
+      const threshold = velocity > 0.6 ? 24 : distanceThreshold;
+
+      if (Math.abs(rawDelta) >= threshold) {
+        if (rawDelta < 0 && page.value < totalPages.value - 1) page.value++;
+        else if (rawDelta > 0 && page.value > 0) page.value--;
+      }
+    }
+  }
+
+  dx.value = 0;
+  releaseCapture(pointerId);
+}
+
+function handlePointerUp(event: PointerEvent) {
+  finishPointer(event, true);
+}
+
+function handlePointerCancel(event: PointerEvent) {
+  finishPointer(event, false);
+}
+
+function handleLostPointerCapture(event: PointerEvent) {
+  // 拖动过程中被系统夺走捕获：回弹，不翻页。
+  if (event.pointerId === activePointerId) {
+    activePointerId = null;
+    dragDirection = null;
+    dragging.value = false;
+    dx.value = 0;
   }
 }
 
-// 窗口大小变化处理函数
-const handleResize = () => {
-  updatePageSize();
-};
+function handleCardClick(event: MouseEvent) {
+  // 拖拽松手后浏览器仍可能派发一次 click，这里把它吞掉，避免误开链接。
+  if (dragging.value || performance.now() < suppressClickUntil) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+}
 
-onMounted(async () => {
-  const res = await fetch('/assets/siteLinks.json');
-  links.value = await res.json();
-  
-  // 初始化页面大小
-  updatePageSize();
-  
-  // 添加窗口大小变化监听器
-  window.addEventListener('resize', handleResize);
-  
+/* ------------------------------ 横向滚轮翻页 ------------------------------ */
+
+let wheelAccumulated = 0;
+let wheelLastTime = 0;
+let wheelFiredInGesture = false;
+
+function handleWheel(event: WheelEvent) {
+  if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+
+  event.preventDefault();
+  if (totalPages.value <= 1) return;
+
+  const now = performance.now();
+  if (now - wheelLastTime > WHEEL_GESTURE_GAP) {
+    wheelAccumulated = 0;
+    wheelFiredInGesture = false;
+  }
+  wheelLastTime = now;
+
+  // 一次手势（包括触控板惯性滚动）只翻一页。
+  if (wheelFiredInGesture) return;
+
+  wheelAccumulated += event.deltaX;
+  if (Math.abs(wheelAccumulated) < WHEEL_FLIP_DISTANCE) return;
+
+  wheelFiredInGesture = true;
+  if (wheelAccumulated > 0 && page.value < totalPages.value - 1) page.value++;
+  else if (wheelAccumulated < 0 && page.value > 0) page.value--;
+  wheelAccumulated = 0;
+  dx.value = 0;
+}
+
+onMounted(() => {
+  window.addEventListener('resize', handleResize, { passive: true });
 });
 
 onUnmounted(() => {
-  // 清理事件监听器
   window.removeEventListener('resize', handleResize);
+  if (resizeFrame) cancelAnimationFrame(resizeFrame);
+  cancelActiveDrag();
 });
 </script>
 
 <style scoped>
-.links-viewport { overflow-x: hidden; overflow-y: hidden; width:100%; cursor: grab; padding-bottom: 0px; }
-.links-viewport:active { cursor: grabbing; }
-.links-track { display: grid; grid-auto-flow: column; grid-auto-columns: 100%; transition: transform .6s cubic-bezier(0.4, 0, 0.2, 1); }
-.grid { display: grid; gap: 20px; width:100%; }
-.grid .link-card { width: 85%; height: 120px; }
-/* 分页点样式 - 与全局样式保持一致 */
-.link-card { 
-  background: var(--card-bg); 
-  border: 1px solid var(--card-border); 
-  border-radius: 16px; 
-  padding: 24px 20px; 
-  text-align: center; 
-  display: flex; 
-  flex-direction: column; 
-  justify-content: center; 
-  align-items: center; 
-  box-shadow: var(--shadow); 
-  text-decoration: none; 
-  color: var(--text-color); 
-  transition: border-color .2s ease, background-color .2s ease, transform .3s ease, box-shadow .3s ease; 
-  cursor: pointer; 
-}
-.link-card.is-placeholder { visibility: hidden; pointer-events: none; }
-/* 桌面版悬浮效果 */
-@media (min-width: 1025px) {
-  .link-card:hover { 
-    transform: translateY(-4px);
-    background: var(--bg-color); 
-  }
+.links-viewport {
+  width: 100%;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: pan-y; /* 纵向页面滚动仍由浏览器处理，横向手势用于翻页 */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
 }
 
-/* 移动端和pad端保持原有悬浮效果 */
-@media (max-width: 1024px) {
-  .link-card:hover { 
-    border-color: var(--text-muted); 
-    background: var(--bg-color); 
-  }
+.links-viewport.is-dragging {
+  cursor: grabbing;
 }
-.link-card h3 { 
-  margin: 8px 0 6px; 
-  font-size: 18px; 
-  font-weight: 700; 
+
+.links-viewport.is-dragging .links-track {
+  transition: none;
+}
+
+.links-track {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: 100%;
+  transition: transform 0.55s cubic-bezier(0.4, 0, 0.2, 1);
+  will-change: transform;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px;
+  width: 100%;
+  align-items: stretch;
+  justify-items: stretch;
+}
+
+.link-card {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 120px;
+  padding: 24px 20px;
+  border: 1px solid var(--card-border);
+  border-radius: 16px;
+  background: var(--card-bg);
+  box-shadow: var(--shadow);
   color: var(--text-color);
-}
-.link-card p { 
-  margin: 0; 
-  color: var(--text-muted); 
-  font-size: 14px; 
-}
-/* 默认桌面端布局 - 3列 */
-.grid { 
-  grid-template-columns: repeat(3, 1fr); 
-  justify-items: center;
+  text-align: center;
+  text-decoration: none;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
   align-items: center;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.3s ease, box-shadow 0.3s ease;
 }
 
-/* 平板竖屏布局 - 2列2行 */
-@media (max-width: 768px) and (min-width: 481px) and (orientation: portrait) {
-  .links-viewport {
-    touch-action: pan-x pan-y;
-    -webkit-overflow-scrolling: touch;
-    padding: 15px 0;
+.link-card.is-placeholder {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.link-card:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 3px;
+}
+
+.link-card h3 {
+  margin: 8px 0 6px;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text-color);
+  overflow-wrap: anywhere;
+}
+
+.link-card p {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+/* 仅在真正支持悬浮的设备上启用上浮效果，避免触摸设备留下 hover 状态 */
+@media (hover: hover) and (pointer: fine) {
+  .link-card:not(.is-placeholder):hover {
+    transform: translateY(-4px);
+    background: var(--bg-color);
   }
-  
+}
+
+.links-empty {
+  margin: 24px 0;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+/* 分页点：按钮本体有足够大的点击区域，视觉仍保持细长胶囊形 */
+.links-dots {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  margin-top: 15px;
+  margin-bottom: 80px;
+  position: relative;
+  z-index: 200;
+}
+
+.links-dots .dot {
+  appearance: none;
+  -webkit-appearance: none;
+  position: relative;
+  width: 15px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  transition: width 0.25s ease, transform 0.2s ease;
+}
+
+.links-dots .dot::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  height: 5px;
+  border-radius: 2.5px;
+  background: var(--text-muted);
+  transform: translateY(-50%);
+  transition: background 0.25s ease;
+}
+
+.links-dots .dot:hover {
+  transform: scale(1.25);
+}
+
+.links-dots .dot.active {
+  width: 20px;
+}
+
+.links-dots .dot.active::before {
+  background: var(--text-color);
+}
+
+.links-dots .dot:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
+
+/* 平板及以下：页面允许纵向滚动，卡片只调整尺寸，不在 CSS 里写死分页列数 */
+@media (max-width: 1024px) and (min-width: 769px) {
   .grid {
-    grid-template-columns: repeat(2, 1fr) !important;
-    gap: 20px !important;
-    padding: 0 20px;
-    max-width: 90%;
-    margin: 0 auto;
+    gap: 18px;
   }
-  
+
   .link-card {
-    width: 100% !important;
+    min-height: 110px;
+    padding: 16px 14px;
+  }
+
+  .link-card h3 {
+    margin: 6px 0 4px;
+    font-size: 15px;
+  }
+
+  .link-card p {
+    font-size: 12px;
+  }
+
+  .links-dots {
+    margin-top: 20px;
+    margin-bottom: 24px;
+  }
+
+  .links-dots .dot {
+    width: 10px;
+  }
+
+  .links-dots .dot::before {
+    height: 3px;
+  }
+
+  .links-dots .dot.active {
+    width: 16px;
+  }
+}
+
+@media (max-width: 768px) and (min-width: 481px) {
+  .grid {
+    gap: 20px;
+  }
+
+  .link-card {
     min-height: 110px;
     padding: 18px 16px;
-    margin: 0;
-    box-sizing: border-box;
   }
-  
-  .link-card h3 {
-    font-size: 16px !important;
-    margin: 8px 0 6px !important;
-    line-height: 1.2;
-  }
-  
-  .link-card p {
-    font-size: 13px !important;
-    line-height: 1.3;
-    margin: 0;
-  }
-  
-  .links-dots {
-    margin-top: 25px;
-    margin-bottom: 25px;
-  }
-  
-  .links-dots .dot {
-    width: 12px !important;
-    height: 4px !important;
-  }
-  
-  .links-dots .dot.active {
-    width: 18px !important;
-  }
-}
 
-/* 平板横屏布局 - 3列2行 */
-@media (max-width: 1024px) and (min-width: 769px) and (orientation: landscape) {
-  .links-viewport {
-    touch-action: pan-x pan-y;
-    -webkit-overflow-scrolling: touch;
-    padding: 10px 0;
-  }
-  
-  .grid {
-    grid-template-columns: repeat(3, 1fr) !important;
-    gap: 18px !important;
-    padding: 0 30px;
-    max-width: 95%;
-    margin: 0 auto;
-  }
-  
-  .link-card {
-    width: 100% !important;
-    min-height: 100px;
-    padding: 16px 14px;
-    margin: 0;
-    box-sizing: border-box;
-  }
-  
   .link-card h3 {
-    font-size: 15px !important;
-    margin: 6px 0 4px !important;
-    line-height: 1.2;
+    font-size: 16px;
   }
-  
+
   .link-card p {
-    font-size: 12px !important;
-    line-height: 1.3;
-    margin: 0;
+    font-size: 13px;
   }
-  
+
   .links-dots {
     margin-top: 20px;
-    margin-bottom: 20px;
+    margin-bottom: 24px;
   }
-  
+
   .links-dots .dot {
-    width: 10px !important;
-    height: 3px !important;
+    width: 12px;
   }
-  
+
+  .links-dots .dot::before {
+    height: 4px;
+  }
+
   .links-dots .dot.active {
-    width: 16px !important;
+    width: 18px;
   }
 }
 
-/* 手机端布局 - 1列3行，居中80% */
 @media (max-width: 480px) {
-  .links-viewport {
-    touch-action: pan-x pan-y;
-    -webkit-overflow-scrolling: touch;
-    padding: 4px 0;
-  }
-  
   .grid {
-    grid-template-columns: 1fr !important;
-    gap: 16px !important;
-    padding: 0;
-    max-width: 90%;
-    margin: 0 auto;
+    gap: 16px;
   }
-  
+
   .link-card {
-    width: 100% !important;
-    min-height: 90px;
+    min-height: 108px;
     padding: 16px 20px;
-    margin: 0;
-    box-sizing: border-box;
   }
-  
+
   .link-card h3 {
-    font-size: 15px !important;
-    margin: 8px 0 6px !important;
-    line-height: 1.2;
+    margin: 8px 0 6px;
+    font-size: 15px;
   }
-  
+
   .link-card p {
-    font-size: 12px !important;
-    line-height: 1.3;
-    margin: 0;
+    font-size: 12px;
   }
-  
+
   .links-dots {
     margin-top: 20px;
     margin-bottom: 20px;
   }
-  
+
   .links-dots .dot {
-    width: 10px !important;
-    height: 4px !important;
+    width: 10px;
   }
-  
+
+  .links-dots .dot::before {
+    height: 4px;
+  }
+
   .links-dots .dot.active {
-    width: 16px !important;
+    width: 16px;
   }
 }
 </style>
