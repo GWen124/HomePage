@@ -35,7 +35,7 @@
                 rel="noopener noreferrer"
                 @click="handleCardClick"
               >
-                <Icon size="35">
+                <Icon size="44">
                   <component :is="resolveCardIcon(item.icon)" />
                 </Icon>
                 <h3>{{ item.name }}</h3>
@@ -697,6 +697,101 @@ onUnmounted(() => {
 @media (prefers-reduced-motion: reduce) {
   .page-arrow {
     transition: none;
+  }
+}
+
+/* ==================== 大尺寸卡片：镶嵌背景的黑白内凹风格 ==================== */
+.link-card {
+  min-height: 184px;
+  padding: 32px 24px;
+  border-radius: 20px;
+  border-color: var(--link-card-border, var(--card-border));
+  background: var(--link-card-bg, var(--card-bg));
+  box-shadow: var(--link-card-shadow, none);
+  transition: border-color 0.22s ease, background-color 0.22s ease, transform 0.25s ease, box-shadow 0.25s ease;
+}
+
+.link-card h3 {
+  margin: 14px 0 6px;
+  font-size: 20px;
+  line-height: 1.3;
+}
+
+.link-card p {
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.link-card:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .link-card:not(.is-placeholder):hover {
+    transform: translateY(-1px);
+    background: var(--link-card-bg-hover, var(--card-bg));
+    border-color: var(--link-card-border-hover, var(--border-color));
+    box-shadow: var(--link-card-shadow-hover, none);
+  }
+}
+
+@media (max-width: 1024px) and (min-width: 769px) {
+  .link-card {
+    min-height: 174px;
+    padding: 28px 20px;
+    border-radius: 18px;
+  }
+
+  .link-card h3 {
+    margin: 12px 0 5px;
+    font-size: 19px;
+  }
+
+  .link-card p {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+}
+
+@media (max-width: 768px) and (min-width: 481px) {
+  .link-card {
+    min-height: 168px;
+    padding: 26px 18px;
+    border-radius: 18px;
+  }
+
+  .link-card h3 {
+    margin: 12px 0 5px;
+    font-size: 18px;
+  }
+
+  .link-card p {
+    font-size: 14px;
+    line-height: 1.5;
+  }
+}
+
+@media (max-width: 480px) {
+  .link-card {
+    min-height: 156px;
+    padding: 24px 20px;
+    border-radius: 18px;
+  }
+
+  .link-card :deep(svg) {
+    width: 40px;
+    height: 40px;
+  }
+
+  .link-card h3 {
+    margin: 10px 0 4px;
+    font-size: 17px;
+  }
+
+  .link-card p {
+    font-size: 13px;
+    line-height: 1.5;
   }
 }
 </style>

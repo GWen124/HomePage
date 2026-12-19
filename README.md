@@ -6,7 +6,7 @@
 
 ## ✨ 特性
 
-- **界面**：坚持黑白极简配色与简洁排版；卡片式导航、明暗主题（日间 / 夜间 / 跟随系统）、响应式排版，内容不足一屏时撑满，超出时自然纵向滚动。仅保留克制的可用性优化：1240px 居中内容宽度、中性细边框的移动端主题按钮与分页左右箭头、手机 Footer 更自然的分组换行。不添加彩色渐变、发光、玻璃卡片或入场动画。
+- **界面**：坚持黑白极简配色与简洁排版；卡片式导航、明暗主题（日间 / 夜间 / 跟随系统）、响应式排版，内容不足一屏时撑满，超出时自然纵向滚动。大尺寸卡片直接“镶嵌”在背景里：桌面端约 410×184px、圆角 20px、更大的图标与标题/描述字号，浅色用浅灰底+内凹阴影，深色只比纯黑背景略亮并用内凹暗影/细边线形成嵌入感；不使用外投影悬浮、彩色渐变、发光或入场动画。仅保留克制的可用性优化：1320px 居中内容宽度、中性细边框的移动端主题按钮与分页左右箭头、手机 Footer 更自然的分组换行。
 - **交互**：鼠标、触摸、触控笔统一走 Pointer Events，横向拖拽/轻扫翻页；支持触控板横向滚动和分页按钮（可键盘操作）。
 - **类型安全**：`npm run build` 会先执行 `vue-tsc` 类型检查，再交给 Vite 构建。
 - **字体**：参照 NavHub 的在线字体设置方式，只保留主页实际使用的区域——顶部主题、副标题、卡片、底部信息 Footer；每个区域支持中文/英文数字两组字体，并有独立的「使用专用字体（不采用自定义在线字体）」开关。内置 Google Fonts 预设（默认 Noto Sans SC + Orbitron），也支持自定义字体名、Google Fonts CSS 链接和 `.ttf/.woff2/.woff/.otf` 直链。顶部主题默认勾选专用字体，主标题恢复 `SITE_CONFIG.INTRO_TITLE_FONT` 专门配置的 `brand.ttf`。
@@ -191,7 +191,7 @@ HomePage/
 
 ### 主题定制
 
-颜色变量在 `src/style.css` 的 `:root` 与 `.dark` 中，浅色为纯白底/白卡片/黑灰文字，深色为纯黑底/深灰卡片/白灰文字：`--bg-color`、`--text-color`、`--text-muted`、`--border-color`、`--card-bg`、`--card-border`、`--shadow`、`--shadow-hover`。后台字体开关等控件复用的 `--accent`、`--accent-strong`、`--accent-soft`、`--accent-border`、`--accent-contrast` 均只映射黑白灰，不包含任何彩色。主题选择保存在 `localStorage` 的 `theme-mode`（`light` / `dark` / `auto`）。
+颜色变量在 `src/style.css` 的 `:root` 与 `.dark` 中，浅色为纯白底/白卡片/黑灰文字，深色为纯黑底/深灰卡片/白灰文字：`--bg-color`、`--text-color`、`--text-muted`、`--border-color`、`--card-bg`、`--card-border`、`--shadow`、`--shadow-hover`，以及主页大卡片专用变量 `--link-card-bg`、`--link-card-bg-hover`、`--link-card-border`、`--link-card-border-hover`、`--link-card-shadow`、`--link-card-shadow-hover`。后台字体开关等控件复用的 `--accent`、`--accent-strong`、`--accent-soft`、`--accent-border`、`--accent-contrast` 均只映射黑白灰，不包含任何彩色。主题选择保存在 `localStorage` 的 `theme-mode`（`light` / `dark` / `auto`）。
 
 ## 📦 部署
 
