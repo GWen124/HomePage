@@ -179,6 +179,10 @@ function cancelActiveDrag() {
     window.clearTimeout(wheelSnapTimer);
     wheelSnapTimer = null;
   }
+  if (wheelRaf !== null) {
+    window.cancelAnimationFrame(wheelRaf);
+    wheelRaf = null;
+  }
   wheelGestureActive = false;
   wheelSnapping.value = false;
   wheelRawX = 0;
@@ -435,8 +439,8 @@ function handleCardClick(event: MouseEvent) {
 
 /* ------------------------------ 触控板横向滚动：连续跟手 + 松手吸附 ------------------------------ */
 
-const WHEEL_END_DELAY = 140; // 连续 wheel 事件间隔超过该时间，视为一次滑动手势结束
-const WHEEL_SNAP_MS = 280; // 松手后吸附动画时长，与 CSS .is-wheel-snapping 保持一致
+const WHEEL_END_DELAY = 110; // 连续 wheel 事件间隔超过该时间，视为一次滑动手势结束
+const WHEEL_SNAP_MS = 240; // 松手后吸附动画时长，与 CSS .is-wheel-snapping 保持一致
 
 let wheelGestureActive = false;
 let wheelRawX = 0;
@@ -445,13 +449,32 @@ let wheelLastTime = 0;
 let wheelGestureStartedAt = 0;
 let wheelEndTimer: number | null = null;
 let wheelSnapTimer: number | null = null;
+// 高频触控板事件合并到每帧最多提交一次 dx，避免同一帧内多次触发 Vue 更新与样式计算。
+let wheelRaf: number | null = null;
+let wheelPendingDx = 0;
+
+function scheduleWheelDx(value: number) {
+  wheelPendingDx = value;
+  if (wheelRaf !== null) return;
+  wheelRaf = window.requestAnimationFrame(() => {
+    wheelRaf = null;
+    dx.value = wheelPendingDx;
+  });
+}
 
 function finishWheelGesture() {
-  wheelEndTimer = null;
+  if (wheelEndTimer !== null) {
+    window.clearTimeout(wheelEndTimer);
+    wheelEndTimer = null;
+  }
   if (!wheelGestureActive) return;
 
   wheelGestureActive = false;
   dragging.value = false;
+  if (wheelRaf !== null) {
+    window.cancelAnimationFrame(wheelRaf);
+    wheelRaf = null;
+  }
 
   const raw = wheelRawX;
   const distance = Math.abs(raw);
@@ -521,13 +544,24 @@ function handleWheel(event: WheelEvent) {
   wheelRawX += event.deltaX;
 
   // 卡片轨道实时跟手：触控板 deltaX > 0 表示向右滚动/下一张，所以内容应向左移动（dx 取负）。
-  // edgeResistance 以手指拖拽方向为基准（正=向右/上一页），因此这里传入 -wheelRawX 保持同号语义。
-  // 惯性阶段的后续事件继续推动轨道，松手停顿后再吸附到目标页。
-  const maxDrag = viewportWidth.value * 0.82;
-  const followed = edgeResistance(-wheelRawX);
-  dx.value = Math.max(-maxDrag, Math.min(maxDrag, followed));
+  // 使用 tanh 软限幅：起始阶段接近 1:1 跟手，长惯性逐渐减速逼近上限，不会在固定 maxDrag 处硬停。
+  const limit = viewportWidth.value * 0.82;
+  const dragEquivalent = -wheelRawX;
+  let followed = limit * Math.tanh(dragEquivalent / limit);
+  const goingToPrevious = dragEquivalent > 0;
+  const atBoundary = (page.value <= 0 && goingToPrevious) || (page.value >= totalPages.value - 1 && !goingToPrevious);
+  if (atBoundary) followed *= 0.25;
+  scheduleWheelDx(followed);
 
   if (wheelEndTimer !== null) window.clearTimeout(wheelEndTimer);
+
+  // 较强的滑动越过提交距离后立即吸附，不等待整段惯性事件衰减完；余下惯性在吸附阶段被忽略。
+  const commitDistance = Math.min(320, Math.max(160, viewportWidth.value * 0.2));
+  if (Math.abs(wheelRawX) >= commitDistance && now - wheelGestureStartedAt >= 40) {
+    finishWheelGesture();
+    return;
+  }
+
   wheelEndTimer = window.setTimeout(finishWheelGesture, WHEEL_END_DELAY);
 }
 
@@ -579,7 +613,7 @@ onUnmounted(() => {
 }
 
 .links-viewport.is-wheel-snapping .links-track {
-  transition: transform 0.28s cubic-bezier(0.22, 0.8, 0.32, 1);
+  transition: transform 0.24s cubic-bezier(0.22, 0.8, 0.32, 1);
   will-change: transform;
 }
 
@@ -926,5 +960,19 @@ onUnmounted(() => {
     font-size: 13px;
     line-height: 1.5;
   }
+}
+
+/* 翻页移动期间冻结卡片自身的 hover 位移动画/阴影过渡，避免轨道经过指针下方时反复重绘造成掉帧 */
+.links-viewport.is-dragging .link-card,
+.links-viewport.is-wheel-snapping .link-card {
+  transition: none !important;
+}
+
+.links-viewport.is-dragging .link-card:not(.is-placeholder):hover,
+.links-viewport.is-wheel-snapping .link-card:not(.is-placeholder):hover {
+  transform: none;
+  background: var(--link-card-bg, var(--card-bg));
+  border-color: var(--link-card-border, var(--card-border));
+  box-shadow: var(--link-card-shadow, none);
 }
 </style>
