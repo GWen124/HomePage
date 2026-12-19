@@ -4,19 +4,17 @@
       <div
         ref="viewport"
         class="links-viewport"
-        :class="{ 'is-dragging': dragging, 'is-wheel-snapping': wheelSnapping }"
+        :class="{ 'is-dragging': dragging, 'is-scrolling': scrolling }"
         @pointerdown="handlePointerDown"
         @pointermove="handlePointerMove"
         @pointerup="handlePointerUp"
         @pointercancel="handlePointerCancel"
         @lostpointercapture="handleLostPointerCapture"
         @dragstart.prevent
-        @wheel="handleWheel"
+        @wheel.passive="handleUserInterrupt"
+        @touchstart.passive="handleUserInterrupt"
       >
-        <div
-          class="links-track"
-          :style="{ transform: `translateX(calc(-${page * 100}% - ${page * PAGE_GAP}px + ${dx}px))` }"
-        >
+        <div class="links-track">
           <div
             v-for="(group, gi) in paged"
             :key="gi"
@@ -69,7 +67,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { Icon } from '@vicons/utils';
 import { cardsState, type SiteLinkItem } from '../services/cards';
 import { isAdmin } from '../services/auth';
@@ -86,11 +84,13 @@ const links = computed<readonly SiteLinkItem[]>(() =>
     : cardsState.links
 );
 const page = ref(0);
-const dx = ref(0);
 const dragging = ref(false);
-const wheelSnapping = ref(false);
+const scrolling = ref(false);
 const viewport = ref<HTMLElement | null>(null);
 const viewportWidth = ref(typeof window === 'undefined' ? 1024 : window.innerWidth);
+
+// 与 CSS .links-track 的 column-gap 保持一致。
+const PAGE_GAP = 24;
 
 /**
  * 唯一的分页/列数断点来源。
@@ -133,25 +133,219 @@ const paged = computed<LinkItem[][]>(() => {
 
 const totalPages = computed(() => paged.value.length);
 
-// 远端卡片数量变化（首次读取完成或管理员刚发布）后，把页码夹回有效范围。
-watch(totalPages, (count) => {
-  if (count === 0) {
-    page.value = 0;
-    dx.value = 0;
-  } else if (page.value >= count) {
-    page.value = count - 1;
-    dx.value = 0;
-  }
-});
+function clampPage(index: number): number {
+  return Math.max(0, Math.min(totalPages.value - 1, index));
+}
 
-function go(index: number) {
-  if (index >= 0 && index < totalPages.value) {
-    page.value = index;
-    dx.value = 0;
+function pageStep(): number {
+  const el = viewport.value;
+  return (el?.clientWidth ?? Math.max(1, viewportWidth.value - 48)) + PAGE_GAP;
+}
+
+function preferredBehavior(): ScrollBehavior {
+  if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return 'auto';
+  return 'smooth';
+}
+
+/**
+ * 翻页分为两段，全部交给浏览器原生滚动：
+ * 1) 手势/惯性阶段：overflow-x:auto 让触控板、触摸屏直接在合成线程原生滚动，JS 不逐帧写样式；
+ * 2) 手势停止约 110ms 后：根据滚动位移/峰值速度决定目标页，用原生 scrollTo({behavior:'smooth'}) 吸附。
+ * 这样既有原生触控板惯性，又保证轻扫也能稳定前进一页。
+ */
+type ScrollMode = 'idle' | 'user' | 'programmatic';
+
+let scrollMode: ScrollMode = 'idle';
+let programmaticTarget = 0;
+let programmaticTimer: number | null = null;
+let nativeIdleTimer: number | null = null;
+let userStartScroll = 0;
+let userLastScroll = 0;
+let userLastTime = 0;
+let userPeakVelocity = 0;
+let scrollRaf: number | null = null;
+let scrollingTimer: number | null = null;
+const NATIVE_IDLE_DELAY = 110;
+
+function clearProgrammaticTimer() {
+  if (programmaticTimer !== null) {
+    window.clearTimeout(programmaticTimer);
+    programmaticTimer = null;
   }
 }
 
-/* ------------------------------ 响应式布局 ------------------------------ */
+function clearNativeIdleTimer() {
+  if (nativeIdleTimer !== null) {
+    window.clearTimeout(nativeIdleTimer);
+    nativeIdleTimer = null;
+  }
+}
+
+function updatePageFromScroll() {
+  const el = viewport.value;
+  if (!el || totalPages.value === 0) return;
+  const index = clampPage(Math.round(el.scrollLeft / pageStep()));
+  if (index !== page.value) page.value = index;
+}
+
+function schedulePageUpdate() {
+  if (scrollRaf !== null) return;
+  scrollRaf = window.requestAnimationFrame(() => {
+    scrollRaf = null;
+    updatePageFromScroll();
+  });
+}
+
+function scrollToPage(index: number, behavior: ScrollBehavior = preferredBehavior()) {
+  const el = viewport.value;
+  if (!el) return;
+  const target = clampPage(index);
+  const targetLeft = target * pageStep();
+  clearProgrammaticTimer();
+
+  if (behavior === 'auto') {
+    programmaticTarget = target;
+    scrollMode = 'programmatic';
+    page.value = target;
+    el.scrollLeft = targetLeft;
+    programmaticTimer = window.setTimeout(() => {
+      programmaticTimer = null;
+      if (scrollMode === 'programmatic') scrollMode = 'idle';
+      updatePageFromScroll();
+    }, 100);
+    return;
+  }
+
+  if (Math.abs(el.scrollLeft - targetLeft) < 1) {
+    page.value = target;
+    return;
+  }
+
+  programmaticTarget = target;
+  scrollMode = 'programmatic';
+  page.value = target;
+  el.scrollTo({ left: targetLeft, behavior });
+
+  // 正常会在 handleScroll 中检测到到达目标后清除；超时仅作为浏览器不派发最终事件的兜底。
+  programmaticTimer = window.setTimeout(() => {
+    programmaticTimer = null;
+    if (scrollMode === 'programmatic') {
+      scrollMode = 'idle';
+      updatePageFromScroll();
+    }
+  }, 900);
+}
+
+function go(index: number) {
+  if (index < 0 || index >= totalPages.value) return;
+  scrollToPage(index);
+}
+
+function markScrolling() {
+  scrolling.value = true;
+  if (scrollingTimer !== null) window.clearTimeout(scrollingTimer);
+  scrollingTimer = window.setTimeout(() => {
+    scrollingTimer = null;
+    scrolling.value = false;
+  }, 160);
+}
+
+/** wheel / touchstart 表示用户发起了新的原生滚动，可打断还在进行的程序化吸附。 */
+function handleUserInterrupt() {
+  if (scrollMode === 'programmatic') {
+    scrollMode = 'idle';
+    clearProgrammaticTimer();
+  }
+  markScrolling();
+}
+
+function finishNativeScroll() {
+  nativeIdleTimer = null;
+  if (scrollMode !== 'user' || dragging.value) return;
+  const el = viewport.value;
+  if (!el) return;
+
+  const step = pageStep();
+  const position = el.scrollLeft;
+  const startIndex = clampPage(Math.round(userStartScroll / step));
+  const nearest = clampPage(Math.round(position / step));
+  const displacement = position - userStartScroll;
+  let target = nearest;
+
+  // 原生惯性停在半页以内时，根据实际位移/峰值速度判断用户是否明确想翻页。
+  const distanceThreshold = Math.min(72, Math.max(36, step * 0.045));
+  if (target === startIndex && Math.abs(displacement) >= distanceThreshold) {
+    target = clampPage(startIndex + (displacement > 0 ? 1 : -1));
+  } else if (target === startIndex && Math.abs(displacement) >= 20 && userPeakVelocity >= 0.45) {
+    target = clampPage(startIndex + (displacement > 0 ? 1 : -1));
+  }
+
+  scrollMode = 'idle';
+  scrollToPage(target, 'smooth');
+}
+
+function handleScroll() {
+  markScrolling();
+  const el = viewport.value;
+  if (!el || totalPages.value === 0) return;
+  const position = el.scrollLeft;
+  const now = performance.now();
+
+  if (scrollMode === 'programmatic') {
+    const targetLeft = programmaticTarget * pageStep();
+    if (Math.abs(position - targetLeft) < 1.5) {
+      scrollMode = 'idle';
+      clearProgrammaticTimer();
+    }
+    return;
+  }
+
+  if (dragging.value) {
+    schedulePageUpdate();
+    return;
+  }
+
+  if (scrollMode !== 'user') {
+    scrollMode = 'user';
+    userStartScroll = position;
+    userLastScroll = position;
+    userLastTime = now;
+    userPeakVelocity = 0;
+  } else {
+    const dt = Math.max(now - userLastTime, 1);
+    const velocity = Math.abs(position - userLastScroll) / dt;
+    if (velocity > userPeakVelocity) userPeakVelocity = velocity;
+    userLastScroll = position;
+    userLastTime = now;
+  }
+
+  schedulePageUpdate();
+  clearNativeIdleTimer();
+  nativeIdleTimer = window.setTimeout(finishNativeScroll, NATIVE_IDLE_DELAY);
+}
+
+// 远端卡片数量变化（首次读取完成或管理员刚发布）后，把页码夹回有效范围并对齐滚动位置。
+watch(totalPages, (count) => {
+  if (count === 0) {
+    page.value = 0;
+    scrollToPage(0, 'auto');
+  } else if (page.value >= count) {
+    page.value = count - 1;
+    nextTick(() => scrollToPage(page.value, 'auto'));
+  }
+});
+
+/* ------------------------------ 鼠标 / 触控笔拖拽（触屏完全走原生滚动） ------------------------------ */
+
+const DRAG_START_DISTANCE = 8; // 超过该位移才判定为拖拽，避免点击被吃掉
+
+let activePointerId: number | null = null;
+let dragDirection: 'horizontal' | null = null;
+let startX = 0;
+let startY = 0;
+let startScrollLeft = 0;
+let dragStartedAt = 0;
+let suppressClickUntil = 0;
 
 function releaseCapture(pointerId: number) {
   const el = viewport.value;
@@ -169,92 +363,37 @@ function cancelActiveDrag() {
     activePointerId = null;
     releaseCapture(pointerId);
   }
-  activeTouchId = null;
   dragDirection = null;
-  if (wheelEndTimer !== null) {
-    window.clearTimeout(wheelEndTimer);
-    wheelEndTimer = null;
-  }
-  if (wheelSnapTimer !== null) {
-    window.clearTimeout(wheelSnapTimer);
-    wheelSnapTimer = null;
-  }
-  if (wheelRaf !== null) {
-    window.cancelAnimationFrame(wheelRaf);
-    wheelRaf = null;
-  }
-  wheelGestureActive = false;
-  wheelSnapping.value = false;
-  wheelRawX = 0;
-  wheelPeakVelocity = 0;
-  wheelLastTime = 0;
   dragging.value = false;
-  dx.value = 0;
-}
-
-function syncLayout() {
-  const firstVisibleIndex = page.value * pageSize.value;
-
-  cancelActiveDrag();
-  viewportWidth.value = window.innerWidth;
-
-  const newPageSize = pageSize.value;
-  const lastPage = Math.max(0, totalPages.value - 1);
-
-  // 断点切换后仍停留在原来那批链接附近，而不是跳回第一页。
-  page.value = firstVisibleIndex > 0 ? Math.min(Math.floor(firstVisibleIndex / newPageSize), lastPage) : 0;
-}
-
-let resizeFrame = 0;
-function handleResize() {
-  if (resizeFrame) return;
-  resizeFrame = requestAnimationFrame(() => {
-    resizeFrame = 0;
-    syncLayout();
-  });
-}
-
-/* ------------------------------ 指针拖拽翻页 ------------------------------ */
-
-// 鼠标/触控笔走 Pointer Events，触屏走独立 Touch Events，触控板横向滚动走连续跟手 + 吸附。
-const DRAG_START_DISTANCE = 8; // 超过该位移才判定为拖拽，避免点击被吃掉
-const PAGE_GAP = 24; // 相邻两页之间的滑动留白（px），避免翻页过程中前后页卡片贴在一起
-
-let activePointerId: number | null = null;
-// 触屏单独使用 Touch Events：iOS Safari / Android WebView 对触摸的隐式 pointer capture 行为差异较大，
-// 原生 touchmove 配合非 passive 监听和 preventDefault 更稳定。
-let activeTouchId: number | null = null;
-let dragDirection: 'horizontal' | null = null;
-let startX = 0;
-let startY = 0;
-let dragStartedAt = 0;
-let suppressClickUntil = 0;
-
-function edgeResistance(delta: number): number {
-  const atFirstPage = page.value <= 0 && delta > 0;
-  const atLastPage = page.value >= totalPages.value - 1 && delta < 0;
-  return atFirstPage || atLastPage ? delta * 0.25 : delta;
 }
 
 function handlePointerDown(event: PointerEvent) {
-  // 触摸走下方独立、稳定的 Touch Events 路径，避免各浏览器 pointer capture 实现差异。
+  // 触摸由原生 overflow 横向滚动 + scroll-snap 接管，触摸板 wheel 也完全交给浏览器。
   if (event.pointerType === 'touch') return;
-  // 只响应主键/主触点；多指时忽略后续手指。
   if (event.pointerType === 'mouse' && event.button !== 0) return;
-  if (activePointerId !== null || wheelGestureActive || wheelSnapping.value) return;
-  if (totalPages.value <= 1) return;
+  if (activePointerId !== null || totalPages.value <= 1) return;
+  const el = viewport.value;
+  if (!el) return;
+
+  if (scrollMode === 'programmatic') {
+    scrollMode = 'idle';
+    clearProgrammaticTimer();
+  }
+  clearNativeIdleTimer();
 
   activePointerId = event.pointerId;
   dragDirection = null;
   startX = event.clientX;
   startY = event.clientY;
+  startScrollLeft = el.scrollLeft;
   dragStartedAt = performance.now();
   dragging.value = false;
-  dx.value = 0;
 }
 
 function handlePointerMove(event: PointerEvent) {
   if (event.pointerId !== activePointerId) return;
+  const el = viewport.value;
+  if (!el) return;
 
   const deltaX = event.clientX - startX;
   const deltaY = event.clientY - startY;
@@ -262,11 +401,10 @@ function handlePointerMove(event: PointerEvent) {
   if (dragDirection === null) {
     if (Math.abs(deltaX) < DRAG_START_DISTANCE && Math.abs(deltaY) < DRAG_START_DISTANCE) return;
 
-    // 纵向手势交给浏览器滚动页面，不进入横向拖拽。
+    // 纵向手势交给页面，不进入横向拖拽。
     if (Math.abs(deltaY) > Math.abs(deltaX)) {
       activePointerId = null;
       dragging.value = false;
-      dx.value = 0;
       suppressClickUntil = performance.now() + 300;
       return;
     }
@@ -274,44 +412,24 @@ function handlePointerMove(event: PointerEvent) {
     dragDirection = 'horizontal';
     dragging.value = true;
     dragStartedAt = performance.now();
-    // 触屏/触控笔在 pointerdown 时已经有浏览器的隐式指针捕获（目标可能是卡片链接本身），
-    // 此时再对 viewport 调 setPointerCapture 会抢走捕获并触发 lostpointercapture，导致滑动第一帧后被重置。
-    // 仅桌面鼠标需要显式捕获，保证拖出 viewport 后仍能收到 pointermove / pointerup。
-    if (event.pointerType === 'mouse') {
-      try {
-        viewport.value?.setPointerCapture(event.pointerId);
-      } catch {
-        // 某些环境不支持指针捕获时仍然可以在元素内拖动
-      }
+    try {
+      el.setPointerCapture(event.pointerId);
+    } catch {
+      // 不支持捕获时仍然可以在元素内拖动
     }
   }
 
-  event.preventDefault();
-  dx.value = edgeResistance(deltaX);
-}
+  if (event.cancelable) event.preventDefault();
 
-function completeDrag(rawDelta: number, elapsed: number, wasHorizontalDrag: boolean, commit: boolean) {
-  if (wasHorizontalDrag) {
-    suppressClickUntil = performance.now() + 300;
-
-    if (commit) {
-      const velocity = Math.abs(rawDelta) / elapsed; // px/ms
-      const distanceThreshold = Math.min(80, Math.max(40, viewportWidth.value * 0.12));
-      const threshold = velocity > 0.6 ? 24 : distanceThreshold;
-
-      if (Math.abs(rawDelta) >= threshold) {
-        if (rawDelta < 0 && page.value < totalPages.value - 1) page.value++;
-        else if (rawDelta > 0 && page.value > 0) page.value--;
-      }
-    }
-  }
-
-  dx.value = 0;
+  // 直接驱动原生 scrollLeft；.is-dragging 会临时关闭 scroll-snap，松手后再原生吸附。
+  const maxScroll = Math.max(0, el.scrollWidth - el.clientWidth);
+  const desired = startScrollLeft - deltaX;
+  el.scrollLeft = Math.max(0, Math.min(maxScroll, desired));
 }
 
 function finishPointer(event: PointerEvent, commit: boolean) {
   if (event.pointerId !== activePointerId) return;
-
+  const el = viewport.value;
   const pointerId = event.pointerId;
   const rawDelta = event.clientX - startX;
   const elapsed = Math.max(performance.now() - dragStartedAt, 1);
@@ -321,7 +439,28 @@ function finishPointer(event: PointerEvent, commit: boolean) {
   dragDirection = null;
   dragging.value = false;
 
-  completeDrag(rawDelta, elapsed, wasHorizontalDrag, commit);
+  if (wasHorizontalDrag) {
+    suppressClickUntil = performance.now() + 300;
+
+    if (el && commit) {
+      const velocity = Math.abs(rawDelta) / elapsed; // px/ms
+      const distanceThreshold = Math.min(80, Math.max(40, viewportWidth.value * 0.12));
+      const threshold = velocity > 0.6 ? 24 : distanceThreshold;
+      const step = pageStep();
+      const startIndex = clampPage(Math.round(startScrollLeft / step));
+      let target = startIndex;
+
+      if (Math.abs(rawDelta) >= threshold) {
+        if (rawDelta < 0) target = startIndex + 1;
+        else if (rawDelta > 0) target = startIndex - 1;
+      }
+      scrollToPage(clampPage(target));
+    } else if (el) {
+      // 取消拖动或位移不足：回到当前最近的整页。
+      scrollToPage(clampPage(Math.round(el.scrollLeft / pageStep())));
+    }
+  }
+
   releaseCapture(pointerId);
 }
 
@@ -334,99 +473,13 @@ function handlePointerCancel(event: PointerEvent) {
 }
 
 function handleLostPointerCapture(event: PointerEvent) {
-  // 只处理 viewport 自己丢失捕获的情况。触屏拖动时事件目标可能是卡片等子元素，
-  // 子元素捕获变化产生的 lostpointercapture 会冒泡到 viewport，不能因此取消正在进行的滑动。
   if (event.target !== viewport.value) return;
-  // 拖动过程中被系统夺走捕获：回弹，不翻页。
   if (event.pointerId === activePointerId) {
     activePointerId = null;
     dragDirection = null;
     dragging.value = false;
-    dx.value = 0;
+    scrollToPage(clampPage(Math.round((viewport.value?.scrollLeft ?? 0) / pageStep())));
   }
-}
-
-/* ------------------------------ 触屏专用 Touch Events 滑动 ------------------------------ */
-
-function findTouch(list: TouchList, identifier: number): Touch | null {
-  for (let i = 0; i < list.length; i++) {
-    const item = list[i];
-    if (item && item.identifier === identifier) return item;
-  }
-  return null;
-}
-
-function handleTouchStart(event: TouchEvent) {
-  if (activeTouchId !== null || totalPages.value <= 1) return;
-  if (wheelGestureActive || wheelSnapping.value) return;
-  const touch = event.touches[0];
-  if (!touch) return;
-
-  activeTouchId = touch.identifier;
-  dragDirection = null;
-  startX = touch.clientX;
-  startY = touch.clientY;
-  dragStartedAt = performance.now();
-  dragging.value = false;
-  dx.value = 0;
-}
-
-function handleTouchMove(event: TouchEvent) {
-  if (activeTouchId === null) return;
-  const touch = findTouch(event.touches, activeTouchId);
-  if (!touch) return;
-
-  const deltaX = touch.clientX - startX;
-  const deltaY = touch.clientY - startY;
-
-  if (dragDirection === null) {
-    if (Math.abs(deltaX) < DRAG_START_DISTANCE && Math.abs(deltaY) < DRAG_START_DISTANCE) return;
-
-    // 纵向滑动完全交给浏览器原生滚动页面，不拦截、不翻页。
-    if (Math.abs(deltaY) > Math.abs(deltaX)) {
-      activeTouchId = null;
-      dragging.value = false;
-      dx.value = 0;
-      suppressClickUntil = performance.now() + 300;
-      return;
-    }
-
-    dragDirection = 'horizontal';
-    dragging.value = true;
-    dragStartedAt = performance.now();
-  }
-
-  // touchmove 监听器以 passive:false 注册，横滑时阻止页面/链接的默认拖动行为。
-  if (event.cancelable) event.preventDefault();
-  dx.value = edgeResistance(deltaX);
-}
-
-function handleTouchEnd(event: TouchEvent) {
-  if (activeTouchId === null) return;
-  const touch = findTouch(event.changedTouches, activeTouchId);
-  if (!touch) return;
-
-  const rawDelta = touch.clientX - startX;
-  const elapsed = Math.max(performance.now() - dragStartedAt, 1);
-  const wasHorizontalDrag = dragDirection === 'horizontal' && dragging.value;
-
-  activeTouchId = null;
-  dragDirection = null;
-  dragging.value = false;
-
-  // 横向滑动已经由脚本接管，阻止 touchend 再合成一次链接点击。
-  if (wasHorizontalDrag && event.cancelable) event.preventDefault();
-  completeDrag(rawDelta, elapsed, wasHorizontalDrag, true);
-}
-
-function handleTouchCancel(event: TouchEvent) {
-  if (activeTouchId === null) return;
-  if (!findTouch(event.changedTouches, activeTouchId)) return;
-
-  activeTouchId = null;
-  dragDirection = null;
-  dragging.value = false;
-  dx.value = 0;
 }
 
 function handleCardClick(event: MouseEvent) {
@@ -437,156 +490,60 @@ function handleCardClick(event: MouseEvent) {
   }
 }
 
-/* ------------------------------ 触控板横向滚动：连续跟手 + 松手吸附 ------------------------------ */
+/* ------------------------------ 响应式布局 ------------------------------ */
 
-const WHEEL_END_DELAY = 110; // 连续 wheel 事件间隔超过该时间，视为一次滑动手势结束
-const WHEEL_SNAP_MS = 240; // 松手后吸附动画时长，与 CSS .is-wheel-snapping 保持一致
+function syncLayout() {
+  const firstVisibleIndex = page.value * pageSize.value;
 
-let wheelGestureActive = false;
-let wheelRawX = 0;
-let wheelPeakVelocity = 0;
-let wheelLastTime = 0;
-let wheelGestureStartedAt = 0;
-let wheelEndTimer: number | null = null;
-let wheelSnapTimer: number | null = null;
-// 高频触控板事件合并到每帧最多提交一次 dx，避免同一帧内多次触发 Vue 更新与样式计算。
-let wheelRaf: number | null = null;
-let wheelPendingDx = 0;
+  cancelActiveDrag();
+  clearNativeIdleTimer();
+  clearProgrammaticTimer();
+  scrollMode = 'idle';
+  viewportWidth.value = window.innerWidth;
 
-function scheduleWheelDx(value: number) {
-  wheelPendingDx = value;
-  if (wheelRaf !== null) return;
-  wheelRaf = window.requestAnimationFrame(() => {
-    wheelRaf = null;
-    dx.value = wheelPendingDx;
+  const newPageSize = pageSize.value;
+  const lastPage = Math.max(0, totalPages.value - 1);
+
+  // 断点切换后仍停留在原来那批链接附近，而不是跳回第一页。
+  page.value = firstVisibleIndex > 0 ? Math.min(Math.floor(firstVisibleIndex / newPageSize), lastPage) : 0;
+  const targetPage = page.value;
+
+  // 等 Vue 更新列数/页面宽度后再按新步长对齐原生 scrollLeft。
+  nextTick(() => {
+    window.requestAnimationFrame(() => {
+      scrollToPage(targetPage, 'auto');
+    });
   });
 }
 
-function finishWheelGesture() {
-  if (wheelEndTimer !== null) {
-    window.clearTimeout(wheelEndTimer);
-    wheelEndTimer = null;
-  }
-  if (!wheelGestureActive) return;
-
-  wheelGestureActive = false;
-  dragging.value = false;
-  if (wheelRaf !== null) {
-    window.cancelAnimationFrame(wheelRaf);
-    wheelRaf = null;
-  }
-
-  const raw = wheelRawX;
-  const distance = Math.abs(raw);
-  // 跟手位移松开后是否足够翻页：累计距离超过阈值，或短促轻扫达到速度阈值。
-  const distanceThreshold = Math.min(56, Math.max(32, viewportWidth.value * 0.035));
-  const averageVelocity = distance / Math.max(performance.now() - wheelGestureStartedAt, 1);
-  const shouldFlip =
-    distance >= distanceThreshold ||
-    (distance >= 16 && (averageVelocity >= 0.55 || wheelPeakVelocity >= 0.55));
-
-  let changed = false;
-  if (shouldFlip) {
-    if (raw > 0 && page.value < totalPages.value - 1) {
-      page.value++;
-      changed = true;
-    } else if (raw < 0 && page.value > 0) {
-      page.value--;
-      changed = true;
-    }
-  }
-
-  wheelRawX = 0;
-  wheelPeakVelocity = 0;
-  wheelLastTime = 0;
-  dx.value = 0;
-
-  // 用较短的吸附动画收尾；期间忽略新的横向滚动，避免在过渡中重新抓取造成跳位。
-  wheelSnapping.value = true;
-  if (wheelSnapTimer !== null) window.clearTimeout(wheelSnapTimer);
-  wheelSnapTimer = window.setTimeout(() => {
-    wheelSnapTimer = null;
-    wheelSnapping.value = false;
-  }, changed ? WHEEL_SNAP_MS + 20 : WHEEL_SNAP_MS);
-}
-
-function handleWheel(event: WheelEvent) {
-  if (event.ctrlKey) return; // 触控板双指捏合缩放交给浏览器
-  if (activePointerId !== null || activeTouchId !== null) return;
-  if (totalPages.value <= 1) return;
-
-  const absX = Math.abs(event.deltaX);
-  const absY = Math.abs(event.deltaY);
-
-  // 正在吸附回弹时忽略新的横向惯性事件，同时阻止浏览器滚动/侧滑返回。
-  if (wheelSnapping.value) {
-    if (absX > absY) event.preventDefault();
-    return;
-  }
-
-  if (!wheelGestureActive) {
-    // 只接管明确的横向手势；纵向滚动完全交给页面原生滚动。
-    if (absX === 0 || absX <= absY * 1.05) return;
-    wheelGestureActive = true;
-    wheelRawX = 0;
-    wheelPeakVelocity = 0;
-    wheelLastTime = 0;
-    wheelGestureStartedAt = performance.now();
-    dragging.value = true;
-  }
-
-  if (event.cancelable) event.preventDefault();
-
-  const now = performance.now();
-  const dt = wheelLastTime > 0 ? Math.max(now - wheelLastTime, 8) : 16;
-  wheelPeakVelocity = Math.max(wheelPeakVelocity, Math.abs(event.deltaX) / dt); // 手势中的峰值速度，用于识别短促轻扫
-  wheelLastTime = now;
-  wheelRawX += event.deltaX;
-
-  // 卡片轨道实时跟手：触控板 deltaX > 0 表示向右滚动/下一张，所以内容应向左移动（dx 取负）。
-  // 使用 tanh 软限幅：起始阶段接近 1:1 跟手，长惯性逐渐减速逼近上限，不会在固定 maxDrag 处硬停。
-  const limit = viewportWidth.value * 0.82;
-  const dragEquivalent = -wheelRawX;
-  let followed = limit * Math.tanh(dragEquivalent / limit);
-  const goingToPrevious = dragEquivalent > 0;
-  const atBoundary = (page.value <= 0 && goingToPrevious) || (page.value >= totalPages.value - 1 && !goingToPrevious);
-  if (atBoundary) followed *= 0.25;
-  scheduleWheelDx(followed);
-
-  if (wheelEndTimer !== null) window.clearTimeout(wheelEndTimer);
-
-  // 较强的滑动越过提交距离后立即吸附，不等待整段惯性事件衰减完；余下惯性在吸附阶段被忽略。
-  const commitDistance = Math.min(320, Math.max(160, viewportWidth.value * 0.2));
-  if (Math.abs(wheelRawX) >= commitDistance && now - wheelGestureStartedAt >= 40) {
-    finishWheelGesture();
-    return;
-  }
-
-  wheelEndTimer = window.setTimeout(finishWheelGesture, WHEEL_END_DELAY);
+let resizeFrame = 0;
+function handleResize() {
+  if (resizeFrame) return;
+  resizeFrame = window.requestAnimationFrame(() => {
+    resizeFrame = 0;
+    syncLayout();
+  });
 }
 
 onMounted(() => {
   window.addEventListener('resize', handleResize, { passive: true });
   const el = viewport.value;
   if (el) {
-    el.addEventListener('touchstart', handleTouchStart, { passive: true });
-    // 必须非 passive，横滑时才能 preventDefault 阻止浏览器接管手势。
-    el.addEventListener('touchmove', handleTouchMove, { passive: false });
-    el.addEventListener('touchend', handleTouchEnd, { passive: false });
-    el.addEventListener('touchcancel', handleTouchCancel, { passive: true });
+    el.addEventListener('scroll', handleScroll, { passive: true });
+    // 初始化时确保原生滚动位置与当前页码一致。
+    el.scrollLeft = page.value * pageStep();
   }
 });
 
 onUnmounted(() => {
   window.removeEventListener('resize', handleResize);
   if (resizeFrame) cancelAnimationFrame(resizeFrame);
+  if (scrollRaf !== null) cancelAnimationFrame(scrollRaf);
+  if (scrollingTimer !== null) window.clearTimeout(scrollingTimer);
+  clearNativeIdleTimer();
+  clearProgrammaticTimer();
   const el = viewport.value;
-  if (el) {
-    el.removeEventListener('touchstart', handleTouchStart);
-    el.removeEventListener('touchmove', handleTouchMove);
-    el.removeEventListener('touchend', handleTouchEnd);
-    el.removeEventListener('touchcancel', handleTouchCancel);
-  }
+  if (el) el.removeEventListener('scroll', handleScroll);
   cancelActiveDrag();
 });
 </script>
@@ -594,37 +551,36 @@ onUnmounted(() => {
 <style scoped>
 .links-viewport {
   width: 100%;
-  overflow: hidden;
+  overflow-x: auto;
+  overflow-y: hidden;
+  /* 触屏与触控板都使用浏览器原生惯性滚动，合成线程直接处理；手势停止后由原生 smooth scrollTo 吸附。 */
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
   cursor: grab;
-  touch-action: pan-y; /* 纵向页面滚动仍由浏览器处理，横向手势用于翻页 */
-  overscroll-behavior-x: none;
+  touch-action: pan-x pan-y; /* 横向原生翻页，纵向仍滚动整个页面 */
   user-select: none;
   -webkit-user-select: none;
   -webkit-user-drag: none;
   -webkit-touch-callout: none;
 }
 
+.links-viewport::-webkit-scrollbar {
+  display: none;
+}
+
 .links-viewport.is-dragging {
   cursor: grabbing;
 }
 
-.links-viewport.is-dragging .links-track {
-  transition: none;
-}
-
-.links-viewport.is-wheel-snapping .links-track {
-  transition: transform 0.24s cubic-bezier(0.22, 0.8, 0.32, 1);
-  will-change: transform;
-}
 
 .links-track {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 100%;
-  /* 页与页之间留出独立间隙；JS transform 按同一个 PAGE_GAP 像素值补偿页码偏移。 */
+  /* 与 script 中 PAGE_GAP 一致：相邻两页之间保留独立留白，滑动时不会贴合粘连。 */
   column-gap: 24px;
-  transition: transform 0.55s cubic-bezier(0.4, 0, 0.2, 1);
-  will-change: transform;
 }
 
 .grid {
@@ -964,12 +920,12 @@ onUnmounted(() => {
 
 /* 翻页移动期间冻结卡片自身的 hover 位移动画/阴影过渡，避免轨道经过指针下方时反复重绘造成掉帧 */
 .links-viewport.is-dragging .link-card,
-.links-viewport.is-wheel-snapping .link-card {
+.links-viewport.is-scrolling .link-card {
   transition: none !important;
 }
 
 .links-viewport.is-dragging .link-card:not(.is-placeholder):hover,
-.links-viewport.is-wheel-snapping .link-card:not(.is-placeholder):hover {
+.links-viewport.is-scrolling .link-card:not(.is-placeholder):hover {
   transform: none;
   background: var(--link-card-bg, var(--card-bg));
   border-color: var(--link-card-border, var(--card-border));

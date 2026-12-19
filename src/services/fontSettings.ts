@@ -19,7 +19,8 @@ export interface FontPairConfig {
 export interface FontRegionConfig extends FontPairConfig {
   /**
    * true = 不采用这一组自定义在线字体，改用站点原有的专用字体配置：
-   * - 顶部主题：页眉 HEADER_FONT + 主标题 INTRO_TITLE_FONT（默认 brand.ttf）
+   * - 站点标题栏（左上角品牌标题）：HEADER_FONT
+   * - 顶部主标题：INTRO_TITLE_FONT（默认 brand.ttf）
    * - 副标题：INTRO_SUBTITLE_FONT
    * - 卡片：GLOBAL_FONT / 系统字体
    * - Footer：FOOTER_*_FONT 专用字体（默认 brand）
@@ -28,7 +29,9 @@ export interface FontRegionConfig extends FontPairConfig {
 }
 
 export interface SiteFontSettings {
-  /** 顶部主题：页眉品牌 + 首页主标题 */
+  /** 站点标题栏：左上角站点标题（SITE_CONFIG.HEADER_BRAND） */
+  brand: FontRegionConfig;
+  /** 顶部主标题：首页大标题（SITE_CONFIG.INTRO_TITLE） */
   header: FontRegionConfig;
   /** 副标题：主标题下方的小字描述 */
   subtitle: FontRegionConfig;
@@ -90,6 +93,8 @@ const SYSTEM_FALLBACK = [
 ];
 
 export const bundledFontSettings: Readonly<SiteFontSettings> = Object.freeze({
+  // 左上角站点标题栏独立设置，默认使用在线字体；可勾选专用字体改用 SITE_CONFIG.HEADER_FONT。
+  brand: Object.freeze({ fontA: 'Noto Sans SC', fontB: 'Orbitron', useDedicated: false }),
   // 主标题在 SITE_CONFIG.INTRO_TITLE_FONT 专门配置了 brand.ttf，默认勾选“使用专用字体”恢复该字体。
   header: Object.freeze({ fontA: 'Noto Sans SC', fontB: 'Orbitron', useDedicated: true }),
   subtitle: Object.freeze({ fontA: 'Noto Sans SC', fontB: 'Orbitron', useDedicated: false }),
@@ -103,6 +108,7 @@ export function cloneFontPair(value: FontRegionConfig): FontRegionConfig {
 
 export function cloneSiteFonts(value: SiteFontSettings): SiteFontSettings {
   return {
+    brand: cloneFontPair(value.brand),
     header: cloneFontPair(value.header),
     subtitle: cloneFontPair(value.subtitle),
     cards: cloneFontPair(value.cards),
@@ -206,8 +212,22 @@ export function validateAndNormalizeFonts(input: unknown): SiteFontSettings {
   const raw = input as Record<string, unknown>;
   const issues: string[] = [];
 
-  // 新结构只有 header / cards / footer。兼容读取旧结构中 fonts.content.site（卡片名称）作为卡片字体；
-  // 旧 content.category 与 sidebar 不再保留，HomePage 没有侧边栏，也不再把卡片拆成两套字体。
+  // 站点标题栏独立配置。旧文档没有 brand 时：沿用旧 header 的在线字体及开关（旧版 HEADER_FONT 专用行为随 header.useDedicated）。
+  let brandInput: unknown = raw.brand;
+  if (typeof brandInput === 'undefined') {
+    if (raw.header && typeof raw.header === 'object' && !Array.isArray(raw.header)) {
+      const legacyHeader = raw.header as Record<string, unknown>;
+      brandInput = {
+        fontA: legacyHeader.fontA,
+        fontB: legacyHeader.fontB,
+        useDedicated: typeof legacyHeader.useDedicated === 'boolean' ? legacyHeader.useDedicated : true
+      };
+    } else {
+      brandInput = { fontA: 'Noto Sans SC', fontB: 'Orbitron', useDedicated: false };
+    }
+  }
+
+  // 兼容更早文档：读取旧结构 fonts.content.site 作为卡片字体；旧 content.category / sidebar 不再保留。
   let cardsInput: unknown = raw.cards;
   if (typeof cardsInput === 'undefined' && raw.content && typeof raw.content === 'object' && !Array.isArray(raw.content)) {
     const legacyContent = raw.content as Record<string, unknown>;
@@ -230,6 +250,7 @@ export function validateAndNormalizeFonts(input: unknown): SiteFontSettings {
   // 旧文档的 header 没有 useDedicated 字段时默认 true；但如果之前显式保存过在线 header，旧文档里没有布尔值可区分。
   // 新发布的文档总会带 useDedicated，因此此处只影响升级前的旧文档，并恢复用户主标题的 brand.ttf。
   const normalized: SiteFontSettings = {
+    brand: normalizeRegion(brandInput, '站点标题栏字体', issues, false),
     header,
     subtitle: normalizeRegion(subtitleInput, '副标题字体', issues, false),
     cards: normalizeRegion(cardsInput, '卡片字体', issues, false),
@@ -340,6 +361,8 @@ function ensureFontLoaded(fontPath: string, region: string, type: 'a' | 'b') {
 
 export function preloadSiteFonts(fonts: SiteFontSettings) {
   if (typeof document === 'undefined') return;
+  ensureFontLoaded(fonts.brand.fontA, 'brand', 'a');
+  ensureFontLoaded(fonts.brand.fontB, 'brand', 'b');
   ensureFontLoaded(fonts.header.fontA, 'header', 'a');
   ensureFontLoaded(fonts.header.fontB, 'header', 'b');
   ensureFontLoaded(fonts.subtitle.fontA, 'subtitle', 'a');
@@ -355,6 +378,7 @@ export function applySiteFonts(fonts: SiteFontSettings) {
   if (typeof document === 'undefined') return;
   preloadSiteFonts(fonts);
   const root = document.documentElement.style;
+  const brandOnline = buildFontFamilyStack(fonts.brand.fontA, fonts.brand.fontB, 'brand');
   const headerOnline = buildFontFamilyStack(fonts.header.fontA, fonts.header.fontB, 'header');
   const subtitleOnline = buildFontFamilyStack(fonts.subtitle.fontA, fonts.subtitle.fontB, 'subtitle');
   const cardsOnline = buildFontFamilyStack(fonts.cards.fontA, fonts.cards.fontB, 'cards');
@@ -362,9 +386,10 @@ export function applySiteFonts(fonts: SiteFontSettings) {
 
   // 每一组字体都有“使用专用字体（不采用自定义在线字体）”开关：
   // 勾选后引用 main.ts 从 SITE_CONFIG / public/fonts 加载的原有专用字体变量。
+  // --header-font-family 仅控制左上角站点标题栏（HeaderBar 品牌按钮）。
   root.setProperty(
     '--header-font-family',
-    fonts.header.useDedicated ? 'var(--header-font, var(--global-font))' : headerOnline
+    fonts.brand.useDedicated ? 'var(--header-font, var(--global-font))' : brandOnline
   );
   root.setProperty(
     '--intro-title-resolved-font',

@@ -7,9 +7,9 @@
 ## ✨ 特性
 
 - **界面**：坚持黑白极简配色与简洁排版；卡片式导航、明暗主题（日间 / 夜间 / 跟随系统）、响应式排版，内容不足一屏时撑满，超出时自然纵向滚动。大尺寸卡片直接“镶嵌”在背景里：桌面端约 451–477×184px（1440px 屏幕约 451px 宽、1920px 屏幕约 477px 宽）、圆角 20px、更大的图标与标题/描述字号，浅色用更浅的 `#fafafa` 底+内凹阴影，深色用略亮的 `#181818` 并用内凹暗影/细边线形成嵌入感；不使用外投影悬浮、彩色渐变、发光或入场动画。仅保留克制的可用性优化：1520px 居中内容宽度、中性细边框的移动端主题按钮与可点击的细横杠分页、手机 Footer 更自然的分组换行。
-- **交互**：鼠标/触控笔走 Pointer Events，触屏使用原生 Touch Events（非 passive 监听 + `preventDefault`）横向轻扫翻页，避免不同浏览器隐式指针捕获差异；纵向触摸交给原生页面滚动。支持鼠标拖拽、可点击的分页横杠（可键盘操作）。触控板横向滚动采用连续跟手 + 松手吸附：卡片随滚动实时平移（rAF 合帧、tanh 软限幅避免长惯性硬停），手势结束或越过提交距离后立即以 0.24s 平滑吸附，短促轻扫也能识别；移动期间冻结卡片 hover 位移/阴影过渡，避免轨道经过指针下方时反复重绘掉帧。同方向惯性算同一次手势，反向可即时回拉。相邻两页之间保留 `24px` 的独立间隙，翻页过程中前后页卡片不会贴合粘连；静置时当前页仍与内容容器严格对齐。
+- **交互**：触屏与触控板都使用浏览器原生 `overflow-x:auto` 横向惯性滚动（合成线程直接处理）；手势停止约 110ms 后按最终位移/峰值速度判定目标页，再用原生 `scrollTo({behavior:'smooth'})` 吸附，轻扫可前进一页、小幅误触会回弹。鼠标/触控笔可拖拽 `scrollLeft`，分页横杠可点击/键盘操作；纵向触摸仍走页面原生滚动。相邻两页保留 `24px` 间隙不会粘连，滚动期间冻结卡片 hover 位移/阴影过渡，减少重绘干扰。
 - **类型安全**：`npm run build` 会先执行 `vue-tsc` 类型检查，再交给 Vite 构建。
-- **字体**：参照 NavHub 的在线字体设置方式，只保留主页实际使用的区域——顶部主题、副标题、卡片、底部信息 Footer；每个区域支持中文/英文数字两组字体，并有独立的「使用专用字体（不采用自定义在线字体）」开关。内置 Google Fonts 预设（默认 Noto Sans SC + Orbitron），也支持自定义字体名、Google Fonts CSS 链接和 `.ttf/.woff2/.woff/.otf` 直链。顶部主题默认勾选专用字体，主标题恢复 `SITE_CONFIG.INTRO_TITLE_FONT` 专门配置的 `brand.ttf`。
+- **字体**：参照 NavHub 的在线字体设置方式，只保留主页实际使用的区域——站点标题栏（左上角标题）、顶部主标题、副标题、卡片、底部信息 Footer；每个区域支持中文/英文数字两组字体，并有独立的「使用专用字体（不采用自定义在线字体）」开关。内置 Google Fonts 预设（默认 Noto Sans SC + Orbitron），也支持自定义字体名、Google Fonts CSS 链接和 `.ttf/.woff2/.woff/.otf` 直链。顶部主标题默认勾选专用字体，恢复 `SITE_CONFIG.INTRO_TITLE_FONT` 专门配置的 `brand.ttf`；左上角站点标题栏单独可调。
 - **Footer 设置**：后台可修改 Footer 第一行站点文本/链接、第二行链接的显示/隐藏/排序/删除/新增与 xicon 图标；保存后写入公开 Gist，所有访客共享。
 - **可访问性**：语义化按钮/导航、ARIA 标签、键盘焦点样式；主题在首屏绘制前设置，避免闪白。
 - **共享卡片数据**：公开页面从固定公开 Gist 读取管理员已发布的公开卡片，仓库内置 JSON 仅作兜底；游客无需登录。
@@ -131,7 +131,7 @@ HomePage/
 1. 管理员点击 Footer 的 `Login` → GitHub OAuth 授权。
 2. 浏览器把授权码交给 Cloudflare Worker，由 Worker 用服务端 Secret 换 token 并校验 GitHub 用户名在 `ADMIN_USERS` 白名单中。
 3. 登录后 Footer 出现 `Settings` / `Exit`；`Settings` 面板包含「卡片管理 / Footer 设置 / 字体设置」三个标签页，修改后统一点击「保存并发布」。
-4. 前端按可见范围拆分：`public` 卡片写入固定 **public Gist**（描述 `HomePage Public Cards`、文件 `homepage-cards.json`），同一文档还保存 `footer`（Footer 文案、显示开关、第二行链接）与 `fonts`（顶部主题、副标题、卡片、底部信息四组字体设置及各自的专用字体开关）；完整列表（含 `admin` 卡片）写入 **secret Gist**（描述 `HomePage Private Cards`、文件 `homepage-cards-private.json`）。公开 Gist 永远不包含 `visibility=admin` 的卡片。
+4. 前端按可见范围拆分：`public` 卡片写入固定 **public Gist**（描述 `HomePage Public Cards`、文件 `homepage-cards.json`），同一文档还保存 `footer`（Footer 文案、显示开关、第二行链接）与 `fonts`（站点标题栏、顶部主标题、副标题、卡片、底部信息五组字体设置及各自的专用字体开关）；完整列表（含 `admin` 卡片）写入 **secret Gist**（描述 `HomePage Private Cards`、文件 `homepage-cards-private.json`）。公开 Gist 永远不包含 `visibility=admin` 的卡片。
 5. 第一次保存自动创建对应 Gist，之后始终 PATCH 同一个 Gist。保存后校验公开匿名读取和私密 token 读取都已拿到新版本，才提示成功并更新当前页面。
 6. 任意访客打开站点时匿名读取公开 Gist，**不需要登录、不读取管理员的 localStorage**。localStorage 仅保存管理员自己的 token 与已发布的公开缓存，不缓存私密卡片。管理员退出后内存中的私密卡片立即清除，首页回到公开视图。
 
@@ -170,7 +170,8 @@ HomePage/
 
 | 设置区域 | 勾选开关时（不采用在线字体） | 未勾选时（在线/自定义字体） | 默认开关 |
 | --- | --- | --- | --- |
-| 顶部主题字体（`fonts.header`） | 页眉品牌用 `SITE_CONFIG.HEADER_FONT`；首页主标题用 `SITE_CONFIG.INTRO_TITLE_FONT`，即专门配置的 `brand.ttf` | 在线字体同时应用于页眉品牌与主标题 | **已勾选**（恢复主标题专用字体） |
+| 站点标题栏字体（`fonts.brand`） | 左上角站点标题「人生寂寞，知己难求。」及图标旁文字使用 `SITE_CONFIG.HEADER_FONT` | 左上角标题独立使用在线字体（默认 Noto Sans SC + Orbitron） | 未勾选（可自由调整） |
+| 顶部主标题字体（`fonts.header`） | 首页大标题使用 `SITE_CONFIG.INTRO_TITLE_FONT`，即专门配置的 `brand.ttf` | 在线字体仅应用于主标题 | **已勾选**（恢复主标题专用字体） |
 | 副标题字体（`fonts.subtitle`） | 主标题下方小字使用 `SITE_CONFIG.INTRO_SUBTITLE_FONT` | 独立使用副标题自己的中英文在线字体 | 未勾选（Noto Sans SC + Orbitron） |
 | 卡片字体（`fonts.cards`） | 使用 `GLOBAL_FONT` / 系统全局字体 | 卡片名称与描述统一使用所选在线字体 | 未勾选（Noto Sans SC + Orbitron） |
 | 底部信息字体（`fonts.footer`） | 使用 `SITE_CONFIG` 的 `FOOTER_*_FONT` 专用字体（默认 `brand`） | Footer 第一行与第二行全部文字使用所选在线字体 | 未勾选（Noto Sans SC + Orbitron） |
@@ -184,8 +185,8 @@ HomePage/
 3. **自定义输入**：可填本机已安装字体名、完整 Google Fonts CSS 链接（`https://fonts.googleapis.com/css2?...`），或 `.ttf` / `.woff` / `.woff2` / `.otf` 字体文件直链（运行时用 FontFace 加载）。字体配置经过字符白名单校验，拒绝引号/分号/大括号等可能注入 CSS 的内容。
 4. **立即预览字体**：面板顶部按钮，只在当前浏览器临时应用草稿字体方便查看；不会提前影响访客。关闭/撤销会恢复已发布字体，点击「保存并发布」后写入公开 Gist 的 `fonts` 字段。
 5. 默认字体在 `index.html` 预连接并加载 Orbitron + Noto Sans SC；已发布设置变化时动态加载所选 Google Fonts。若 `fonts.googleapis.com` 无法访问会自动回退系统字体，不影响页面使用。主标题专用字体 `brand.ttf` 仍由 `public/fonts/` 清单与 `initializeFonts()` 加载。
-6. 对应的 CSS 变量：`--header-font-family`、`--intro-title-resolved-font`、`--subtitle-font-family`、`--card-font-family`、`--footer-font-family`，由 `src/main.ts` 监听并调用 `applySiteFonts()` 统一应用。
-7. **旧文档兼容**：升级前已发布的 `fonts` 只有 `header / cards / footer` 且没有 `useDedicated`。读取时 `header.useDedicated` 自动补 `true` 恢复主标题的专用 `brand.ttf`；`subtitle` 自动继承旧 `header` 的在线字体配置；`cards/footer` 默认不启用专用字体。
+6. 对应的 CSS 变量：`--header-font-family`（左上角站点标题栏）、`--intro-title-resolved-font`（首页主标题）、`--subtitle-font-family`、`--card-font-family`、`--footer-font-family`，由 `src/main.ts` 监听并调用 `applySiteFonts()` 统一应用。
+7. **旧文档兼容**：升级前已发布的 `fonts` 没有 `brand` 时，站点标题栏沿用旧 `header` 的在线字体和开关（旧 `header.useDedicated=true` 时标题栏继续使用 `HEADER_FONT`）；更早只有 `header / cards / footer` 的文档读取时 `header.useDedicated` 自动补 `true` 恢复主标题的专用 `brand.ttf`，`subtitle` 自动继承旧 `header` 的在线字体配置；`cards/footer` 默认不启用专用字体。
 
 > `src/config.ts` 的 `HEADER_FONT`、`INTRO_TITLE_FONT`、`INTRO_SUBTITLE_FONT`、`FOOTER_*_FONT`、`GLOBAL_FONT` 与 `public/fonts/` 自托管字体作为专用字体/底层回退保留。后台每个区域的「使用专用字体」开关决定该区域是采用这些原有专用字体，还是采用右侧的自定义在线字体。日常改字体请使用后台设置。
 

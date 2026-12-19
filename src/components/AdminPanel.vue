@@ -352,7 +352,7 @@
               <div class="font-settings-head">
                 <div class="settings-card-head">
                   <h3>区域字体设置</h3>
-                  <p>参照 NavHub 的字体配置方式，只保留主页实际使用的区域：顶部主题、副标题、卡片、底部信息。每个区域都可选择 Google 在线字体或自定义字体直链；也可以打开「使用专用字体」开关，勾选后该区域不采用在线字体，改用 src/config.ts 中为该区域专门配置的字体（主标题即 INTRO_TITLE_FONT 的 brand.ttf）。</p>
+                  <p>参照 NavHub 的字体配置方式，只保留主页实际使用的区域：站点标题栏（左上角标题）、顶部主标题、副标题、卡片、底部信息。每个区域都可选择 Google 在线字体或自定义字体直链；也可以打开「使用专用字体」开关，勾选后该区域不采用在线字体，改用 src/config.ts 中为该区域专门配置的字体（主标题即 INTRO_TITLE_FONT 的 brand.ttf，站点标题栏即 HEADER_FONT）。</p>
                 </div>
                 <button type="button" class="btn font-preview-btn" :disabled="saving" @click="previewFontsNow">
                   <Icon size="16"><Eye /></Icon>
@@ -365,9 +365,18 @@
 
               <div class="font-regions">
                 <FontRegionEditor
+                  v-model="fontsDraft.brand"
+                  title="站点标题栏字体（左上角标题）"
+                  note="控制左上角站点标题「人生寂寞，知己难求。」及图标旁文字（SITE_CONFIG.HEADER_BRAND）；勾选开关后改用专用字体 HEADER_FONT"
+                  region="brand"
+                  dedicated-font-family="var(--header-font, var(--global-font))"
+                  preview-text="人生寂寞，知己难求。 My Site 0123456789"
+                  :disabled="saving"
+                />
+                <FontRegionEditor
                   v-model="fontsDraft.header"
-                  title="顶部主题字体（中文 / 英文数字）"
-                  note="页眉品牌与主标题；勾选后主标题用 INTRO_TITLE_FONT（brand.ttf），页眉用 HEADER_FONT"
+                  title="顶部主标题字体（中文 / 英文数字）"
+                  note="控制首页大标题 Hello World!；勾选开关后改用 SITE_CONFIG.INTRO_TITLE_FONT（当前 brand.ttf）"
                   region="header"
                   dedicated-font-family="var(--intro-title-font, var(--global-font))"
                   :disabled="saving"
@@ -617,7 +626,7 @@ function restoreBundled() {
   errorMessages.value = [];
   if (activeTab.value === 'fonts') {
     fontsDraft.value = cloneSiteFonts(bundledFontSettings);
-    notice.value = '已填入默认字体（顶部主题启用专用 brand 字体；副标题、卡片、底部信息为 Noto Sans SC + Orbitron），点击「保存并发布」后才会对所有访客生效。';
+    notice.value = '已填入默认字体（顶部主标题启用专用 brand 字体；站点标题栏、副标题、卡片、底部信息为 Noto Sans SC + Orbitron），点击「保存并发布」后才会对所有访客生效。';
     return;
   }
   if (activeTab.value === 'footer') {
