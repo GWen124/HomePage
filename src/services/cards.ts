@@ -18,6 +18,7 @@ import {
   validateAndNormalizeFonts,
   type SiteFontSettings
 } from './fontSettings';
+import { DEFAULT_SITE_FAVICON, validateAndNormalizeFavicon } from './faviconSettings';
 
 export type CardVisibility = 'public' | 'admin';
 
@@ -38,6 +39,8 @@ export interface PublishedCardsDocument {
   footer: FooterSettings;
   /** 全站字体设置（站点标题栏 / 顶部主标题 / 副标题 / 卡片 / 底部信息 Footer；每个区域含专用字体开关） */
   fonts: SiteFontSettings;
+  /** 浏览器标签页图标链接（空值在保存时恢复默认 /favicon.svg） */
+  favicon: string;
 }
 
 export type CardsSource = 'default' | 'cache' | 'published';
@@ -104,6 +107,8 @@ export const cardsState = reactive({
   footer: cloneFooterSettings(bundledFooterSettings),
   /** 当前生效的全站字体设置（默认与 NavHub 一致：Noto Sans SC + Orbitron 在线字体） */
   fonts: cloneSiteFonts(bundledFontSettings),
+  /** 当前生效的浏览器标签页图标链接 */
+  favicon: DEFAULT_SITE_FAVICON,
   source: 'default' as CardsSource,
   updatedAt: null as string | null,
   isLoading: false,
@@ -249,7 +254,12 @@ export function parsePublishedDocument(
     fonts = cloneSiteFonts(bundledFontSettings);
   }
 
-  return { version: 1, updatedAt, siteLinks, footer, fonts };
+  let favicon = DEFAULT_SITE_FAVICON;
+  if (!Array.isArray(input) && typeof input.favicon !== 'undefined') {
+    favicon = validateAndNormalizeFavicon(input.favicon);
+  }
+
+  return { version: 1, updatedAt, siteLinks, footer, fonts, favicon };
 }
 
 /* ------------------------------ 本地缓存 ------------------------------ */
@@ -319,6 +329,7 @@ function applyPublishedDocument(document: PublishedCardsDocument, source: CardsS
   cardsState.links = cloneLinks(document.siteLinks);
   cardsState.footer = cloneFooterSettings(document.footer);
   cardsState.fonts = cloneSiteFonts(document.fonts);
+  cardsState.favicon = document.favicon || DEFAULT_SITE_FAVICON;
   cardsState.updatedAt = document.updatedAt || null;
   cardsState.source = source;
   cardsState.error = null;
@@ -754,6 +765,8 @@ export interface PublishResult {
   footer: FooterSettings;
   /** 已发布并校验通过的字体设置 */
   fonts: SiteFontSettings;
+  /** 已发布并校验通过的浏览器标签页图标链接 */
+  favicon: string;
 }
 
 /**
@@ -764,7 +777,12 @@ export interface PublishResult {
  * - 被标为 admin 的卡片绝不写入公开 Gist；从 admin 改回 public 后才进入公开数据
  * - 校验公开匿名读取和私密读取都已拿到新版本，成功后更新当前响应式状态
  */
-export async function publishCards(input: unknown, footerInput?: unknown, fontsInput?: unknown): Promise<PublishResult> {
+export async function publishCards(
+  input: unknown,
+  footerInput?: unknown,
+  fontsInput?: unknown,
+  faviconInput?: unknown
+): Promise<PublishResult> {
   if (!authState.user || !authState.accessToken) {
     throw new Error('请先使用管理员 GitHub 账号登录');
   }
@@ -783,6 +801,11 @@ export async function publishCards(input: unknown, footerInput?: unknown, fontsI
     typeof fontsInput === 'undefined'
       ? cloneSiteFonts(cardsState.fonts)
       : validateAndNormalizeFonts(fontsInput);
+  // faviconInput 未传时保留当前 favicon（兼容旧调用）
+  const favicon =
+    typeof faviconInput === 'undefined'
+      ? cardsState.favicon || DEFAULT_SITE_FAVICON
+      : validateAndNormalizeFavicon(faviconInput);
   const publicLinks = normalized.filter((item) => item.visibility !== 'admin');
   const hasAdminOnlyCards = normalized.some((item) => item.visibility === 'admin');
   const login = authState.user.login;
@@ -793,14 +816,16 @@ export async function publishCards(input: unknown, footerInput?: unknown, fontsI
     updatedAt,
     siteLinks: publicLinks,
     footer: footerSettings,
-    fonts: fontSettings
+    fonts: fontSettings,
+    favicon
   };
   const privateDocument: PublishedCardsDocument = {
     version: 1,
     updatedAt,
     siteLinks: normalized,
     footer: footerSettings,
-    fonts: fontSettings
+    fonts: fontSettings,
+    favicon
   };
   const publicContent = JSON.stringify(publicDocument, null, 2);
   const privateContent = JSON.stringify(privateDocument, null, 2);
@@ -928,6 +953,7 @@ export async function publishCards(input: unknown, footerInput?: unknown, fontsI
     privateGistId: verifiedPrivate ? privateGistId : null,
     adminLinks,
     footer: cloneFooterSettings(verifiedPublic.footer),
-    fonts: cloneSiteFonts(verifiedPublic.fonts)
+    fonts: cloneSiteFonts(verifiedPublic.fonts),
+    favicon: verifiedPublic.favicon || DEFAULT_SITE_FAVICON
   };
 }

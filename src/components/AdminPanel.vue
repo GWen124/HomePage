@@ -44,6 +44,14 @@
             :aria-selected="activeTab === 'fonts'"
             @click="activeTab = 'fonts'"
           >字体设置</button>
+          <button
+            type="button"
+            role="tab"
+            class="admin-tab"
+            :class="{ active: activeTab === 'site' }"
+            :aria-selected="activeTab === 'site'"
+            @click="activeTab = 'site'"
+          >站点设置</button>
         </div>
 
         <div class="admin-body">
@@ -347,7 +355,7 @@
             </section>
           </div>
 
-          <div v-else class="font-settings">
+          <div v-else-if="activeTab === 'fonts'" class="font-settings">
             <section class="settings-card font-settings-card">
               <div class="font-settings-head">
                 <div class="settings-card-head">
@@ -411,12 +419,52 @@
               </div>
             </section>
           </div>
+
+          <div v-else class="site-settings">
+            <section class="settings-card site-favicon-card">
+              <div class="settings-card-head">
+                <h3>浏览器标签页图标（Favicon）</h3>
+                <p>自定义浏览器标签页、收藏夹中显示的小图标。填写图片链接后保存发布，所有访客刷新页面即可看到新图标；留空保存会恢复内置默认图标。</p>
+              </div>
+
+              <div class="favicon-setting-row">
+                <div class="favicon-preview-box" aria-hidden="true">
+                  <img
+                    v-if="!faviconPreviewFailed"
+                    :src="faviconPreviewUrl"
+                    alt=""
+                    @load="faviconPreviewFailed = false"
+                    @error="faviconPreviewFailed = true"
+                  />
+                  <span v-else class="favicon-preview-fallback">!</span>
+                </div>
+                <div class="favicon-input-area">
+                  <label for="site-favicon-url">图标链接</label>
+                  <input
+                    id="site-favicon-url"
+                    v-model="faviconDraft"
+                    class="control favicon-url-input"
+                    type="text"
+                    inputmode="url"
+                    autocomplete="off"
+                    spellcheck="false"
+                    placeholder="https://example.com/favicon.ico"
+                    :disabled="saving"
+                    @input="faviconPreviewFailed = false"
+                  />
+                  <p class="settings-hint">
+                    支持 https:// 或 http:// 图片直链，也支持以 / 开头的站内路径。建议使用正方形 SVG、PNG 或 ICO，例如 64×64；留空保存恢复默认图标。当前链接：{{ faviconPreviewUrl }}
+                  </p>
+                </div>
+              </div>
+            </section>
+          </div>
         </div>
 
         <footer class="admin-footer">
           <div class="footer-left">
             <button type="button" class="btn ghost" :disabled="saving || !cardsState.adminLoaded" @click="restoreBundled">
-              {{ activeTab === 'cards' ? '填入内置默认' : activeTab === 'footer' ? '恢复默认 Footer' : '恢复默认字体' }}
+              {{ activeTab === 'cards' ? '填入内置默认' : activeTab === 'footer' ? '恢复默认 Footer' : activeTab === 'fonts' ? '恢复默认字体' : '恢复默认图标' }}
             </button>
             <button type="button" class="btn ghost" :disabled="saving || !cardsState.adminLoaded" @click="reloadDraft">撤销修改</button>
           </div>
@@ -473,6 +521,11 @@ import {
   preloadSiteFonts,
   type SiteFontSettings
 } from '../services/fontSettings';
+import {
+  DEFAULT_SITE_FAVICON,
+  FaviconValidationError,
+  validateAndNormalizeFavicon
+} from '../services/faviconSettings';
 
 type DraftLink = SiteLinkItem & { _key: string };
 type DraftFooterLink = FooterLinkItem & { _key: string };
@@ -482,7 +535,7 @@ const props = defineProps<{ open: boolean }>();
 const emit = defineEmits<{ close: [] }>();
 
 const draft = ref<DraftLink[]>([]);
-const activeTab = ref<'cards' | 'footer' | 'fonts'>('cards');
+const activeTab = ref<'cards' | 'footer' | 'fonts' | 'site'>('cards');
 const saving = ref(false);
 const notice = ref('');
 const errorMessages = ref<string[]>([]);
@@ -509,6 +562,17 @@ function toFooterDraft(value: FooterSettings): DraftFooterSettings {
 
 const footerDraft = ref<DraftFooterSettings>(toFooterDraft(bundledFooterSettings));
 const fontsDraft = ref<SiteFontSettings>(cloneSiteFonts(bundledFontSettings));
+const faviconDraft = ref(DEFAULT_SITE_FAVICON);
+const faviconPreviewFailed = ref(false);
+const faviconPreviewUrl = computed(() => {
+  const raw = faviconDraft.value.trim();
+  if (!raw) return DEFAULT_SITE_FAVICON;
+  try {
+    return validateAndNormalizeFavicon(raw);
+  } catch {
+    return raw;
+  }
+});
 const adminOnlyCount = computed(() => draft.value.filter((item) => item.visibility === 'admin').length);
 
 // 设置面板里切换任何字体区域时预先加载对应的在线字体（仅预览，不提前改动线上 CSS 变量）。
@@ -537,6 +601,8 @@ function resetDraft() {
   draft.value = source.map(toDraft);
   footerDraft.value = toFooterDraft(cardsState.footer);
   fontsDraft.value = cloneSiteFonts(cardsState.fonts);
+  faviconDraft.value = cardsState.favicon || DEFAULT_SITE_FAVICON;
+  faviconPreviewFailed.value = false;
   notice.value = '';
   errorMessages.value = [];
 }
@@ -549,6 +615,8 @@ watch(
       draft.value = [];
       footerDraft.value = { ...cloneFooterSettings(bundledFooterSettings), links: [] };
       fontsDraft.value = cloneSiteFonts(bundledFontSettings);
+      faviconDraft.value = DEFAULT_SITE_FAVICON;
+      faviconPreviewFailed.value = false;
       notice.value = '';
       errorMessages.value = [];
       document.body.style.overflow = 'hidden';
@@ -624,6 +692,12 @@ function reloadDraft() {
 
 function restoreBundled() {
   errorMessages.value = [];
+  if (activeTab.value === 'site') {
+    faviconDraft.value = DEFAULT_SITE_FAVICON;
+    faviconPreviewFailed.value = false;
+    notice.value = '已填入默认浏览器标签页图标（/favicon.svg），点击「保存并发布」后才会对所有访客生效。';
+    return;
+  }
   if (activeTab.value === 'fonts') {
     fontsDraft.value = cloneSiteFonts(bundledFontSettings);
     notice.value = '已填入默认字体（顶部主标题启用专用 brand 字体；站点标题栏、副标题、卡片、底部信息为 Noto Sans SC + Orbitron），点击「保存并发布」后才会对所有访客生效。';
@@ -690,19 +764,22 @@ async function save() {
   try {
     const adminCount = draft.value.filter((item) => item.visibility === 'admin').length;
     const totalCount = draft.value.length;
-    const result = await publishCards(draft.value, footerDraft.value, fontsDraft.value);
+    const result = await publishCards(draft.value, footerDraft.value, fontsDraft.value, faviconDraft.value);
     draft.value = result.adminLinks.map(toDraft);
     footerDraft.value = toFooterDraft(result.footer);
     fontsDraft.value = cloneSiteFonts(result.fonts);
+    faviconDraft.value = result.favicon;
+    faviconPreviewFailed.value = false;
     notice.value =
       `发布成功：共 ${totalCount} 张卡片（${totalCount - adminCount} 张公开、${adminCount} 张仅管理员可见）。` +
-      `Footer 已同步：${result.footer.links.length} 个第二行链接；字体设置已同步（Footer 英文/数字：${result.fonts.footer.fontB || '跟随中文/系统'}）。` +
+      `Footer 已同步：${result.footer.links.length} 个第二行链接；字体设置已同步（Footer 英文/数字：${result.fonts.footer.fontB || '跟随中文/系统'}）；浏览器标签页图标已同步。` +
       '所有访客刷新后即可看到最新公开内容。';
   } catch (error) {
     if (
       error instanceof CardsValidationError ||
       error instanceof FooterValidationError ||
-      error instanceof FontValidationError
+      error instanceof FontValidationError ||
+      error instanceof FaviconValidationError
     ) {
       errorMessages.value = [...error.issues];
     } else {
@@ -1573,6 +1650,89 @@ onUnmounted(() => {
 
   .font-preview-btn {
     align-self: stretch;
+  }
+}
+
+/* ==================== 站点设置：浏览器标签页图标 ==================== */
+.site-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.favicon-setting-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.favicon-preview-box {
+  box-sizing: border-box;
+  width: 64px;
+  height: 64px;
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  background: var(--bg-color);
+  overflow: hidden;
+}
+
+.favicon-preview-box img {
+  display: block;
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+
+.favicon-preview-fallback {
+  color: var(--text-muted);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.favicon-input-area {
+  flex: 1;
+  min-width: 0;
+}
+
+.favicon-input-area > label {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--text-color);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.favicon-url-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.favicon-input-area .settings-hint {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 640px) {
+  .favicon-setting-row {
+    gap: 12px;
+  }
+
+  .favicon-preview-box {
+    width: 54px;
+    height: 54px;
+    padding: 10px;
+    border-radius: 12px;
+  }
+
+  .favicon-preview-box img {
+    width: 34px;
+    height: 34px;
   }
 }
 </style>

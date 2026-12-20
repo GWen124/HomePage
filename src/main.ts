@@ -5,6 +5,7 @@ import { SITE_CONFIG } from './config';
 import { authState, initializeAuth, isAdmin } from './services/auth';
 import { cardsState, clearAdminCards, loadAdminCards, loadPublishedCards } from './services/cards';
 import { applySiteFonts } from './services/fontSettings';
+import { applySiteFavicon } from './services/faviconSettings';
 
 // 设置页面标题（index.html 中的标题是未执行 JS 时的静态回退）
 if (SITE_CONFIG.PAGE_TITLE) {
@@ -127,6 +128,10 @@ void initializeFonts();
 // 全站字体（NavHub 同款在线字体设置）：先应用默认 Noto Sans SC + Orbitron，发布新设置后自动更新 CSS 变量。
 applySiteFonts(cardsState.fonts);
 watch(() => cardsState.fonts, (fonts) => applySiteFonts(fonts), { deep: true });
+
+// 浏览器标签页图标：先应用默认/缓存值，读取到公开 Gist 的 favicon 后动态替换。
+applySiteFavicon(cardsState.favicon);
+watch(() => cardsState.favicon, (favicon) => applySiteFavicon(favicon));
 
 createApp(App).mount('#app');
 

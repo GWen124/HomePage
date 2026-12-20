@@ -10,6 +10,7 @@
 - **交互**：触屏与触控板都使用浏览器原生 `overflow-x:auto` 横向惯性滚动（合成线程直接处理）；手势停止约 110ms 后按最终位移/峰值速度判定目标页，再用原生 `scrollTo({behavior:'smooth'})` 吸附，轻扫可前进一页、小幅误触会回弹。鼠标/触控笔可拖拽 `scrollLeft`，分页横杠可点击/键盘操作；纵向触摸仍走页面原生滚动。相邻两页保留 `24px` 间隙不会粘连，滚动期间冻结卡片 hover 位移/阴影过渡，减少重绘干扰。
 - **类型安全**：`npm run build` 会先执行 `vue-tsc` 类型检查，再交给 Vite 构建。
 - **字体**：参照 NavHub 的在线字体设置方式，只保留主页实际使用的区域——站点标题栏（左上角标题）、顶部主标题、副标题、卡片、底部信息 Footer；每个区域支持中文/英文数字两组字体，并有独立的「使用专用字体（不采用自定义在线字体）」开关。内置 Google Fonts 预设（默认 Noto Sans SC + Orbitron），也支持自定义字体名、Google Fonts CSS 链接和 `.ttf/.woff2/.woff/.otf` 直链。顶部主标题默认勾选专用字体，恢复 `SITE_CONFIG.INTRO_TITLE_FONT` 专门配置的 `brand.ttf`；左上角站点标题栏单独可调。
+- **浏览器标签页图标（Favicon）**：`Settings → 站点设置` 可填写新的图标图片链接，支持 `https://` / `http://` 直链或以 `/` 开头的站内路径（SVG / PNG / ICO 等，建议正方形）；留空保存恢复默认 `/favicon.svg`。设置随公开 Gist 的 `favicon` 字段同步，保存后当前页面立即替换 `<link rel="icon">`，访客刷新后生效。
 - **Footer 设置**：后台可修改 Footer 第一行站点文本/链接、第二行链接的显示/隐藏/排序/删除/新增与 xicon 图标；保存后写入公开 Gist，所有访客共享。
 - **可访问性**：语义化按钮/导航、ARIA 标签、键盘焦点样式；主题在首屏绘制前设置，避免闪白。
 - **共享卡片数据**：公开页面从固定公开 Gist 读取管理员已发布的公开卡片，仓库内置 JSON 仅作兜底；游客无需登录。
@@ -58,6 +59,7 @@ HomePage/
 │   │   ├── auth.ts              # GitHub OAuth 登录、state 校验、token 续期、管理员判定
 │   │   ├── cards.ts             # 公开/私密 Gist 读取与发布、可见范围、校验、缓存
 │   │   ├── footerSettings.ts    # Footer 第一行/第二行链接设置、校验与默认值
+│   │   ├── faviconSettings.ts   # 浏览器标签页图标链接校验、默认值与运行时替换
 │   ├── utils/
 │   │   ├── xicons.ts            # NavHub 同款内置 xicon 图标库（224 个 + 中文搜索别名）
 │   │   ├── cardIcons.ts         # 图标解析/搜索（兼容旧 IconMap，Footer 也复用）
@@ -67,7 +69,7 @@ HomePage/
 │       ├── IntroBlock.vue       # 首页介绍
 │       ├── LinksBlock.vue       # 链接卡片分页 / 拖拽 / 滚轮
 │       ├── FooterBar.vue        # 版权、社交链接、Settings / Login / Exit
-│       ├── AdminPanel.vue       # 主页设置面板：卡片管理 / Footer 设置 / 字体设置
+│       ├── AdminPanel.vue       # 主页设置面板：卡片管理 / Footer 设置 / 字体设置 / 站点设置
 │       ├── FontRegionEditor.vue # 字体区域编辑器（预设下拉 + 自定义输入 + 即时预览）
 │       └── IconPicker.vue       # xicon 图标选择弹窗（搜索 + 预览）
 ├── index.html
@@ -130,8 +132,8 @@ HomePage/
 
 1. 管理员点击 Footer 的 `Login` → GitHub OAuth 授权。
 2. 浏览器把授权码交给 Cloudflare Worker，由 Worker 用服务端 Secret 换 token 并校验 GitHub 用户名在 `ADMIN_USERS` 白名单中。
-3. 登录后 Footer 出现 `Settings` / `Exit`；`Settings` 面板包含「卡片管理 / Footer 设置 / 字体设置」三个标签页，修改后统一点击「保存并发布」。
-4. 前端按可见范围拆分：`public` 卡片写入固定 **public Gist**（描述 `HomePage Public Cards`、文件 `homepage-cards.json`），同一文档还保存 `footer`（Footer 文案、显示开关、第二行链接）与 `fonts`（站点标题栏、顶部主标题、副标题、卡片、底部信息五组字体设置及各自的专用字体开关）；完整列表（含 `admin` 卡片）写入 **secret Gist**（描述 `HomePage Private Cards`、文件 `homepage-cards-private.json`）。公开 Gist 永远不包含 `visibility=admin` 的卡片。
+3. 登录后 Footer 出现 `Settings` / `Exit`；`Settings` 面板包含「卡片管理 / Footer 设置 / 字体设置 / 站点设置」四个标签页，修改后统一点击「保存并发布」。
+4. 前端按可见范围拆分：`public` 卡片写入固定 **public Gist**（描述 `HomePage Public Cards`、文件 `homepage-cards.json`），同一文档还保存 `footer`（Footer 文案、显示开关、第二行链接）、`fonts`（站点标题栏、顶部主标题、副标题、卡片、底部信息五组字体设置及各自的专用字体开关）与 `favicon`（浏览器标签页图标链接）；完整列表（含 `admin` 卡片）写入 **secret Gist**（描述 `HomePage Private Cards`、文件 `homepage-cards-private.json`）。公开 Gist 永远不包含 `visibility=admin` 的卡片。
 5. 第一次保存自动创建对应 Gist，之后始终 PATCH 同一个 Gist。保存后校验公开匿名读取和私密 token 读取都已拿到新版本，才提示成功并更新当前页面。
 6. 任意访客打开站点时匿名读取公开 Gist，**不需要登录、不读取管理员的 localStorage**。localStorage 仅保存管理员自己的 token 与已发布的公开缓存，不缓存私密卡片。管理员退出后内存中的私密卡片立即清除，首页回到公开视图。
 
@@ -189,6 +191,15 @@ HomePage/
 7. **旧文档兼容**：升级前已发布的 `fonts` 没有 `brand` 时，站点标题栏沿用旧 `header` 的在线字体和开关（旧 `header.useDedicated=true` 时标题栏继续使用 `HEADER_FONT`）；更早只有 `header / cards / footer` 的文档读取时 `header.useDedicated` 自动补 `true` 恢复主标题的专用 `brand.ttf`，`subtitle` 自动继承旧 `header` 的在线字体配置；`cards/footer` 默认不启用专用字体。
 
 > `src/config.ts` 的 `HEADER_FONT`、`INTRO_TITLE_FONT`、`INTRO_SUBTITLE_FONT`、`FOOTER_*_FONT`、`GLOBAL_FONT` 与 `public/fonts/` 自托管字体作为专用字体/底层回退保留。后台每个区域的「使用专用字体」开关决定该区域是采用这些原有专用字体，还是采用右侧的自定义在线字体。日常改字体请使用后台设置。
+
+### 站点设置 → 浏览器标签页图标（Favicon）
+
+- 控制浏览器标签页、收藏夹中显示的站点图标；该功能对应 `index.html` 的 `<link rel="icon">`。
+- 在输入框填写图标**图片直链**后点击「保存并发布」，写入公开 Gist 的 `favicon` 字段，与其他公开设置一起同步给所有访客。
+- 支持 `https://`、`http://` 图片地址，以及 `/icons/my-site.png` 这样的站内绝对路径；为安全起见不接受 `javascript:`、`data:` 等协议或带空白的非法链接。
+- 留空或点击「恢复默认图标」后保存，会恢复为仓库内置的 `/favicon.svg`。
+- 管理面板提供即时图标预览；保存成功或访客读取到公开配置后，`main.ts` 监听到 `cardsState.favicon` 变化会调用 `applySiteFavicon()` 动态替换 `<link rel="icon">`。
+- 旧版公开文档 / 缓存没有 `favicon` 字段时自动使用默认 `/favicon.svg`。
 
 ### 主题定制
 
