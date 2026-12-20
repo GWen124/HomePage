@@ -39,4 +39,4 @@ export const SITE_CONFIG: Readonly<SiteConfig> = {
 - 字体名即文件名（不含扩展名），必须与配置值完全一致。
 - 同一字体名在不同配置项中重复使用（例如 `brand`）只会加载一次。
 - 请确保对所使用字体拥有合法授权。
-- 建议优先提供 `woff2`；当前示例品牌字体 `brand.ttf` 为兼容性保留，`system-sans.ttf` 未使用已移除，避免把无用的大字体复制进部署目录。
+- 建议优先提供 `woff2`；当前专用字体 `brand.ttf` 由 `config.ts` 的 `INTRO_TITLE_FONT` 等配置引用，请勿随意删除。
