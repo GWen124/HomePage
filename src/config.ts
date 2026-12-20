@@ -15,7 +15,7 @@ export interface SiteConfig {
    * - 有分隔符：前半部分按图标名查找（不区分大小写），后半部分作为文字
    * - 没有分隔符：整段都作为文字，不显示图标
    * 例如：'Pushed|人生寂寞，知己难求。'、'Wen Home'
-   * 图标需要在 src/IconMap.ts 中导入并映射，未找到时回退到 Server 图标。
+   * 图标名不区分大小写，可直接使用 src/utils/xicons.ts 中的任意图标；历史 Pushed 由 src/IconMap.ts 兼容，未找到时回退到 Server 图标。
    */
   HEADER_BRAND: string;
 

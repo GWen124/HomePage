@@ -5,7 +5,7 @@ import { searchXicons, xiconMap } from './xicons';
 
 /**
  * 卡片图标使用 NavHub 同一套内置 xicon 图标库（224 个 Font Awesome 图标）。
- * 同时兼容旧版自定义 IconMap：有些历史卡片/品牌图标只存在于 siteIcon 中。
+ * 同时兼容历史品牌图标 Pushed：它仅存在于旧 IconMap，不在 224 个 xicon 中。
  */
 const xiconNames = Object.keys(xiconMap);
 const legacyNames = Object.keys(siteIcon).filter((name) => !(name in xiconMap));
@@ -26,7 +26,7 @@ export function resolveCardIcon(icon: string): Component {
   return xiconMap[name] ?? siteIcon[name] ?? Link;
 }
 
-/** 中英文搜索（中文别名来自 xicons.ts），额外兼容仅存在于旧 IconMap 的图标名 */
+/** 中英文搜索（中文别名来自 xicons.ts），额外兼容历史 Pushed 图标 */
 export function searchCardIcons(query: string): string[] {
   const matched = searchXicons(query);
   const seen = new Set(matched);

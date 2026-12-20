@@ -1355,38 +1355,6 @@ onUnmounted(() => {
   margin-top: 14px;
 }
 
-.select-control {
-  appearance: auto;
-  -webkit-appearance: auto;
-  cursor: pointer;
-}
-
-.select-control:disabled {
-  cursor: not-allowed;
-}
-
-.font-preview {
-  margin-top: 14px;
-  padding: 14px 12px;
-  color: var(--text-color);
-  background: var(--card-bg);
-  border: 1px dashed var(--border-color);
-  border-radius: 10px;
-  text-align: center;
-  font-size: 18px;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-  transition: border-color 0.2s ease;
-}
-
-.font-preview span {
-  display: block;
-  margin-top: 3px;
-  color: var(--text-muted);
-  font-size: 0.72em;
-  line-height: 1.5;
-}
-
 .footer-line-toggle {
   display: inline-flex;
   align-items: center;
@@ -1596,9 +1564,6 @@ onUnmounted(() => {
     grid-template-columns: 1fr;
   }
 
-  .font-preview {
-    font-size: 15px;
-  }
 
   .footer-edit-name {
     max-width: 150px;

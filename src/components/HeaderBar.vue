@@ -65,6 +65,7 @@ import { SITE_CONFIG as cfg } from '../config';
 import { Icon } from '@vicons/utils';
 import { Server, Sun, Moon, Adjust } from '@vicons/fa';
 import { siteIcon as iconMap } from '../IconMap';
+import { xiconMap } from '../utils/xicons';
 
 type ThemeMode = 'light' | 'dark' | 'auto';
 type ThemeOption = { value: ThemeMode; label: string; icon: Component };
@@ -100,8 +101,10 @@ function persistTheme(mode: ThemeMode) {
   }
 }
 
-// 图标名不区分大小写：统一转成小写后查找，找不到再回退 Server。
-const iconLookup = new Map(Object.entries(iconMap).map(([name, icon]) => [name.toLowerCase(), icon]));
+// 图标名不区分大小写：内置 xicon + 历史 Pushed 均可作为品牌图标，找不到时回退 Server。
+const iconLookup = new Map(
+  Object.entries({ ...xiconMap, ...iconMap }).map(([name, icon]) => [name.toLowerCase(), icon])
+);
 
 // 解析品牌标识："图标名称|品牌文字"。没有 "|" 时整段都是文字，不显示图标。
 const headerParts = computed(() => {
@@ -235,44 +238,60 @@ onUnmounted(() => {
   align-items: center;
 }
 
+/* 左上角站点标题栏：黑白极简，无底色胶囊 */
 .header-content {
+  appearance: none;
+  -webkit-appearance: none;
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 8px 4px 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
   transition: opacity 0.2s ease;
-  opacity: 1 !important;
 }
 
 .header-content:hover {
-  opacity: 0.7;
+  opacity: 0.68;
+}
+
+.header-content:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
 }
 
 .header-icon {
-  color: var(--text-color) !important;
-  margin: 0;
-  padding: 0;
-  line-height: 1;
   display: inline-flex;
   align-items: center;
+  padding: 0;
+  margin: 0;
+  line-height: 1;
+  color: var(--text-color) !important;
 }
 
 .header-content strong {
-  margin: 0 !important;
+  margin: 0;
   padding: 0;
   line-height: 1;
-  letter-spacing: 0;
+  letter-spacing: 0.01em;
   color: var(--text-color) !important;
-  font-size: 18px !important;
-  font-weight: 700 !important;
+  font-size: 19px;
+  font-weight: 700;
   font-family: var(--header-font-family, var(--header-font)) !important;
 }
 
+/* 主题切换：桌面端悬停/聚焦展开，移动端单按钮循环 */
 .theme-switcher {
   display: flex;
   align-items: center;
   position: relative;
-  height: 36px; /* 固定高度 */
+  height: 36px;
 }
 
 .theme-dropdown {
@@ -280,70 +299,68 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border: none;
-  border-radius: 8px;
+  height: 36px;
+  border: 1px solid transparent;
+  border-radius: 10px;
   background: transparent;
-  transition: all 0.3s ease; /* 平滑过渡 */
-  overflow: hidden; /* 隐藏溢出内容 */
-  height: 36px; /* 匹配 switcher 高度 */
+  overflow: hidden;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
 }
 
+.theme-dropdown:hover {
+  border-color: var(--border-color);
+  background: var(--accent-soft);
+}
 
-/* 主题菜单容器 - 中心扩散效果 */
 .theme-menu-container {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 100%;
-  width: 36px; /* 初始只显示中心按钮 */
+  height: 36px;
+  width: 36px;
   transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* 展开状态 - 容器变宽 */
 .theme-menu-container.expanded {
   width: 120px;
 }
 
-
 .theme-menu-item {
   position: absolute;
-  background: #ffffff;
-  border: none;
-  border-radius: 8px;
-  padding: 8px;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #6b7280;
-  width: 36px;
-  height: 36px;
-  box-shadow: none;
-  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
-  transition-delay: var(--delay, 0s);
-  opacity: 0;
-  transform: scale(0.8) translateY(10px);
   left: 50%;
   top: 50%;
   margin-left: -18px;
   margin-top: -18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0;
+  transform: scale(0.8) translateY(10px);
+  transition: opacity 0.2s ease, transform 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+  transition-delay: var(--delay, 0s);
 }
 
-/* 展开时按钮从中心扩散 */
 .theme-menu-container.expanded .theme-menu-item {
   opacity: 1;
   transform: scale(1) translateY(0);
 }
 
-/* 收回时按钮动画 - 解决闪烁问题 */
-.theme-menu-container:not(.expanded) .theme-menu-item {
+.theme-menu-container:not(.expanded) .theme-menu-item:not(.is-active) {
   opacity: 0;
   transform: scale(0.8) translateY(10px);
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  pointer-events: none;
+  transition-delay: 0s;
 }
 
-/* 按钮位置 - 中心扩散布局 */
 .theme-menu-container.expanded .theme-menu-item:nth-child(1) {
   left: 0;
   margin-left: 0;
@@ -359,64 +376,59 @@ onUnmounted(() => {
   margin-left: -36px;
 }
 
-/* 当前激活的按钮始终显示在中心 */
 .theme-menu-item.is-active {
   opacity: 1 !important;
   transform: scale(1) translateY(0) !important;
   z-index: 10;
-  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  color: var(--text-color) !important;
+  transition-delay: 0s;
 }
 
 .theme-menu-item:hover {
-  background: #f3f4f6;
-  color: #374151;
+  background: var(--accent-soft) !important;
+  color: var(--text-color) !important;
 }
 
-.theme-menu-item.is-active {
-  background: transparent;
-  color: #374151;
-  border: none;
+.theme-menu-item:focus-visible,
+.mobile-theme-btn:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: 2px;
 }
 
-
-/* 移动端专用主题切换 */
 .mobile-theme-switcher {
   display: none;
 }
 
 .mobile-theme-btn {
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  padding: 8px;
-  cursor: pointer;
+  box-sizing: border-box;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #6b7280;
   width: 36px;
   height: 36px;
-  transition: all 0.2s ease;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  padding: 8px;
+  border: 1px solid var(--border-color) !important;
+  border-radius: 10px;
+  background: transparent !important;
+  color: var(--text-color) !important;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
 }
 
 .mobile-theme-btn:hover {
-  background: #f9fafb;
-  color: #374151;
-  border-color: #d1d5db;
+  background: var(--accent-soft) !important;
+  border-color: var(--text-muted) !important;
 }
 
 .mobile-theme-btn:active {
-  transform: scale(0.95);
+  opacity: 0.6;
 }
 
-
-/* 响应式显示控制 */
 @media (max-width: 768px) {
   .desktop-only {
     display: none !important;
   }
-  
+
   .mobile-only {
     display: block !important;
   }
@@ -426,147 +438,9 @@ onUnmounted(() => {
   .desktop-only {
     display: flex !important;
   }
-  
+
   .mobile-only {
     display: none !important;
   }
-}
-
-/* 可访问性与原生按钮重置 */
-.header-content {
-  appearance: none;
-  -webkit-appearance: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-}
-
-.header-content:focus-visible,
-.theme-menu-item:focus-visible,
-.mobile-theme-btn:focus-visible {
-  outline: 2px solid var(--text-color);
-  outline-offset: 2px;
-}
-
-/* 收起状态下不可见的选项不应拦截点击 */
-.theme-menu-container:not(.expanded) .theme-menu-item:not(.is-active) {
-  pointer-events: none;
-}
-
-
-/* ==================== 黑白极简顶部控件 ==================== */
-.header-content {
-  gap: 8px;
-  padding: 4px 8px 4px 4px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  opacity: 1 !important;
-  transition: opacity 0.2s ease;
-}
-
-.header-content:hover {
-  opacity: 0.68 !important;
-  background: transparent;
-  border-color: transparent;
-}
-
-.header-content:focus-visible {
-  outline: 2px solid var(--text-color);
-  outline-offset: 2px;
-  border-radius: 6px;
-}
-
-.header-icon {
-  box-sizing: border-box;
-  width: auto;
-  height: auto;
-  padding: 0;
-  color: var(--text-color) !important;
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-}
-
-.header-content:hover .header-icon {
-  transform: none;
-  color: var(--text-color) !important;
-  background: transparent;
-}
-
-.header-content strong {
-  font-size: 19px !important;
-  letter-spacing: 0.01em;
-  color: var(--text-color) !important;
-}
-
-/* 桌面端主题切换保持原来的无边框极简样式，仅悬停时给一点中性反馈 */
-.theme-dropdown {
-  height: 36px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: transparent;
-  box-shadow: none;
-  transition: border-color 0.2s ease, background-color 0.2s ease;
-}
-
-.theme-dropdown:hover {
-  border-color: var(--border-color);
-  background: var(--accent-soft);
-  box-shadow: none;
-}
-
-.theme-menu-container {
-  height: 36px;
-  width: 36px;
-}
-
-.theme-menu-item {
-  background: transparent !important;
-  box-shadow: none !important;
-  color: var(--text-muted) !important;
-}
-
-.theme-menu-item:hover {
-  background: var(--accent-soft) !important;
-  color: var(--text-color) !important;
-}
-
-.theme-menu-item.is-active {
-  background: transparent !important;
-  color: var(--text-color) !important;
-}
-
-/* 移动端沿用中性细边框图标按钮，方便触控但不过度装饰 */
-.mobile-theme-btn {
-  box-sizing: border-box;
-  width: 36px;
-  height: 36px;
-  padding: 8px;
-  border-radius: 10px;
-  color: var(--text-color) !important;
-  background: transparent !important;
-  border: 1px solid var(--border-color) !important;
-  box-shadow: none;
-  transition: background-color 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
-}
-
-.mobile-theme-btn:hover {
-  color: var(--text-color) !important;
-  background: var(--accent-soft) !important;
-  border-color: var(--text-muted) !important;
-  box-shadow: none;
-  transform: none;
-}
-
-.mobile-theme-btn:active {
-  opacity: 0.6;
-  transform: none;
 }
 </style>

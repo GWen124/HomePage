@@ -549,17 +549,17 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+/* ==================== 原生横向滚动容器 ==================== */
 .links-viewport {
   width: 100%;
   overflow-x: auto;
   overflow-y: hidden;
-  /* 触屏与触控板都使用浏览器原生惯性滚动，合成线程直接处理；手势停止后由原生 smooth scrollTo 吸附。 */
   -webkit-overflow-scrolling: touch;
   overscroll-behavior-x: contain;
   scrollbar-width: none;
   -ms-overflow-style: none;
   cursor: grab;
-  touch-action: pan-x pan-y; /* 横向原生翻页，纵向仍滚动整个页面 */
+  touch-action: pan-x pan-y;
   user-select: none;
   -webkit-user-select: none;
   -webkit-user-drag: none;
@@ -574,12 +574,11 @@ onUnmounted(() => {
   cursor: grabbing;
 }
 
-
+/* 与 script 中 PAGE_GAP = 24 对应：页间留白避免滑动时前后页粘连 */
 .links-track {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 100%;
-  /* 与 script 中 PAGE_GAP 一致：相邻两页之间保留独立留白，滑动时不会贴合粘连。 */
   column-gap: 24px;
 }
 
@@ -592,24 +591,25 @@ onUnmounted(() => {
   justify-items: stretch;
 }
 
+/* ==================== 大尺寸内凹黑白卡片 ==================== */
 .link-card {
   box-sizing: border-box;
-  width: 100%;
-  min-height: 120px;
-  padding: 24px 20px;
-  border: 1px solid var(--card-border);
-  border-radius: 16px;
-  background: var(--card-bg);
-  box-shadow: var(--shadow);
-  color: var(--text-color);
-  text-align: center;
-  text-decoration: none;
   display: flex;
   flex-direction: column;
   justify-content: center;
   align-items: center;
+  width: 100%;
+  min-height: 184px;
+  padding: 32px 24px;
+  border: 1px solid var(--link-card-border, var(--card-border));
+  border-radius: 20px;
+  background: var(--link-card-bg, var(--card-bg));
+  box-shadow: var(--link-card-shadow, none);
+  color: var(--text-color);
+  text-align: center;
+  text-decoration: none;
   cursor: pointer;
-  transition: border-color 0.2s ease, background-color 0.2s ease, transform 0.3s ease, box-shadow 0.3s ease;
+  transition: border-color 0.22s ease, background-color 0.22s ease, transform 0.25s ease, box-shadow 0.25s ease;
 }
 
 .link-card.is-placeholder {
@@ -623,9 +623,9 @@ onUnmounted(() => {
 }
 
 .link-card h3 {
-  margin: 8px 0 6px;
+  margin: 14px 0 6px;
   font-family: var(--card-font-family, var(--global-font));
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 700;
   line-height: 1.3;
   color: var(--text-color);
@@ -635,18 +635,10 @@ onUnmounted(() => {
 .link-card p {
   margin: 0;
   font-family: var(--card-font-family, var(--global-font));
-  font-size: 14px;
-  line-height: 1.4;
+  font-size: 15px;
+  line-height: 1.5;
   color: var(--text-muted);
   overflow-wrap: anywhere;
-}
-
-/* 仅在真正支持悬浮的设备上启用上浮效果，避免触摸设备留下 hover 状态 */
-@media (hover: hover) and (pointer: fine) {
-  .link-card:not(.is-placeholder):hover {
-    transform: translateY(-4px);
-    background: var(--bg-color);
-  }
 }
 
 .links-empty {
@@ -655,16 +647,39 @@ onUnmounted(() => {
   color: var(--text-muted);
 }
 
-/* 分页点：按钮本体有足够大的点击区域，视觉仍保持细长胶囊形 */
+/* 仅真正支持悬浮的设备启用 hover；滚动/拖拽期间冻结，避免轨道经过指针下方时重绘掉帧 */
+@media (hover: hover) and (pointer: fine) {
+  .link-card:not(.is-placeholder):hover {
+    transform: translateY(-1px);
+    background: var(--link-card-bg-hover, var(--card-bg));
+    border-color: var(--link-card-border-hover, var(--border-color));
+    box-shadow: var(--link-card-shadow-hover, none);
+  }
+}
+
+.links-viewport.is-dragging .link-card,
+.links-viewport.is-scrolling .link-card {
+  transition: none !important;
+}
+
+.links-viewport.is-dragging .link-card:not(.is-placeholder):hover,
+.links-viewport.is-scrolling .link-card:not(.is-placeholder):hover {
+  transform: none;
+  background: var(--link-card-bg, var(--card-bg));
+  border-color: var(--link-card-border, var(--card-border));
+  box-shadow: var(--link-card-shadow, none);
+}
+
+/* ==================== 分页横杠 ==================== */
 .links-dots {
+  position: relative;
+  z-index: 200;
   display: flex;
   justify-content: center;
   align-items: center;
   gap: 10px;
   margin-top: 15px;
   margin-bottom: 80px;
-  position: relative;
-  z-index: 200;
 }
 
 .links-dots .dot {
@@ -690,7 +705,7 @@ onUnmounted(() => {
   border-radius: 999px;
   background: var(--text-muted);
   transform: translateY(-50%);
-  transition: background 0.25s ease;
+  transition: background-color 0.25s ease;
 }
 
 .links-dots .dot:hover {
@@ -711,224 +726,59 @@ onUnmounted(() => {
   border-radius: 3px;
 }
 
-/* 平板及以下：页面允许纵向滚动，卡片只调整尺寸，不在 CSS 里写死分页列数 */
+/* ==================== 响应式：列数由 script 决定，这里只调尺寸 ==================== */
 @media (max-width: 1024px) and (min-width: 769px) {
-  .grid {
-    gap: 18px;
-  }
+  .grid { gap: 18px; }
 
-  .link-card {
-    min-height: 110px;
-    padding: 16px 14px;
-  }
-
-  .link-card h3 {
-    margin: 6px 0 4px;
-    font-size: 15px;
-  }
-
-  .link-card p {
-    font-size: 12px;
-  }
-
-  .links-dots {
-    margin-top: 20px;
-    margin-bottom: 24px;
-  }
-
-  .links-dots .dot {
-    width: 10px;
-  }
-
-  .links-dots .dot::before {
-    height: 2px;
-  }
-
-  .links-dots .dot.active {
-    width: 18px;
-  }
-}
-
-@media (max-width: 768px) and (min-width: 481px) {
-  .grid {
-    gap: 20px;
-  }
-
-  .link-card {
-    min-height: 110px;
-    padding: 18px 16px;
-  }
-
-  .link-card h3 {
-    font-size: 16px;
-  }
-
-  .link-card p {
-    font-size: 13px;
-  }
-
-  .links-dots {
-    margin-top: 20px;
-    margin-bottom: 24px;
-  }
-
-  .links-dots .dot {
-    width: 12px;
-  }
-
-  .links-dots .dot::before {
-    height: 2.5px;
-  }
-
-  .links-dots .dot.active {
-    width: 18px;
-  }
-}
-
-@media (max-width: 480px) {
-  .grid {
-    gap: 16px;
-  }
-
-  .link-card {
-    min-height: 108px;
-    padding: 16px 20px;
-  }
-
-  .link-card h3 {
-    margin: 8px 0 6px;
-    font-size: 15px;
-  }
-
-  .link-card p {
-    font-size: 12px;
-  }
-
-  .links-dots {
-    margin-top: 20px;
-    margin-bottom: 20px;
-  }
-
-  .links-dots .dot {
-    width: 10px;
-  }
-
-  .links-dots .dot::before {
-    height: 2.5px;
-  }
-
-  .links-dots .dot.active {
-    width: 16px;
-  }
-}
-
-
-/* ==================== 大尺寸卡片：镶嵌背景的黑白内凹风格 ==================== */
-.link-card {
-  min-height: 184px;
-  padding: 32px 24px;
-  border-radius: 20px;
-  border-color: var(--link-card-border, var(--card-border));
-  background: var(--link-card-bg, var(--card-bg));
-  box-shadow: var(--link-card-shadow, none);
-  transition: border-color 0.22s ease, background-color 0.22s ease, transform 0.25s ease, box-shadow 0.25s ease;
-}
-
-.link-card h3 {
-  margin: 14px 0 6px;
-  font-size: 20px;
-  line-height: 1.3;
-}
-
-.link-card p {
-  font-size: 15px;
-  line-height: 1.5;
-}
-
-.link-card:focus-visible {
-  outline: 2px solid var(--text-color);
-  outline-offset: 3px;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .link-card:not(.is-placeholder):hover {
-    transform: translateY(-1px);
-    background: var(--link-card-bg-hover, var(--card-bg));
-    border-color: var(--link-card-border-hover, var(--border-color));
-    box-shadow: var(--link-card-shadow-hover, none);
-  }
-}
-
-@media (max-width: 1024px) and (min-width: 769px) {
   .link-card {
     min-height: 174px;
     padding: 28px 20px;
     border-radius: 18px;
   }
 
-  .link-card h3 {
-    margin: 12px 0 5px;
-    font-size: 19px;
-  }
+  .link-card h3 { margin: 12px 0 5px; font-size: 19px; }
+  .link-card p { font-size: 14px; }
 
-  .link-card p {
-    font-size: 14px;
-    line-height: 1.5;
-  }
+  .links-dots { margin-top: 20px; margin-bottom: 24px; }
+  .links-dots .dot { width: 10px; }
+  .links-dots .dot::before { height: 2px; }
+  .links-dots .dot.active { width: 18px; }
 }
 
 @media (max-width: 768px) and (min-width: 481px) {
+  .grid { gap: 20px; }
+
   .link-card {
     min-height: 168px;
     padding: 26px 18px;
     border-radius: 18px;
   }
 
-  .link-card h3 {
-    margin: 12px 0 5px;
-    font-size: 18px;
-  }
+  .link-card h3 { margin: 12px 0 5px; font-size: 18px; }
+  .link-card p { font-size: 14px; }
 
-  .link-card p {
-    font-size: 14px;
-    line-height: 1.5;
-  }
+  .links-dots { margin-top: 20px; margin-bottom: 24px; }
+  .links-dots .dot { width: 12px; }
+  .links-dots .dot::before { height: 2.5px; }
+  .links-dots .dot.active { width: 18px; }
 }
 
 @media (max-width: 480px) {
+  .grid { gap: 16px; }
+
   .link-card {
     min-height: 156px;
     padding: 24px 20px;
     border-radius: 18px;
   }
 
-  .link-card :deep(svg) {
-    width: 40px;
-    height: 40px;
-  }
+  .link-card :deep(svg) { width: 40px; height: 40px; }
+  .link-card h3 { margin: 10px 0 4px; font-size: 17px; }
+  .link-card p { font-size: 13px; }
 
-  .link-card h3 {
-    margin: 10px 0 4px;
-    font-size: 17px;
-  }
-
-  .link-card p {
-    font-size: 13px;
-    line-height: 1.5;
-  }
-}
-
-/* 翻页移动期间冻结卡片自身的 hover 位移动画/阴影过渡，避免轨道经过指针下方时反复重绘造成掉帧 */
-.links-viewport.is-dragging .link-card,
-.links-viewport.is-scrolling .link-card {
-  transition: none !important;
-}
-
-.links-viewport.is-dragging .link-card:not(.is-placeholder):hover,
-.links-viewport.is-scrolling .link-card:not(.is-placeholder):hover {
-  transform: none;
-  background: var(--link-card-bg, var(--card-bg));
-  border-color: var(--link-card-border, var(--card-border));
-  box-shadow: var(--link-card-shadow, none);
+  .links-dots { margin-top: 20px; margin-bottom: 20px; }
+  .links-dots .dot { width: 10px; }
+  .links-dots .dot::before { height: 2.5px; }
+  .links-dots .dot.active { width: 16px; }
 }
 </style>

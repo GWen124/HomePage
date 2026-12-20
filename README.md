@@ -15,7 +15,7 @@
 - **可访问性**：语义化按钮/导航、ARIA 标签、键盘焦点样式；主题在首屏绘制前设置，避免闪白。
 - **共享卡片数据**：公开页面从固定公开 Gist 读取管理员已发布的公开卡片，仓库内置 JSON 仅作兜底；游客无需登录。
 - **仅管理员可见卡片**：每张卡片可单独勾选可见范围；admin 卡片只存 secret Gist，访客页面不请求、不渲染、不缓存。
-- **xicon 图标库**：卡片图标选择器内置与 NavHub 同源的 224 个 xicon 图标，支持中文/英文搜索、可视化预览；同时兼容旧版 IconMap 图标。
+- **xicon 图标库**：卡片图标选择器内置 224 个 xicon 图标，支持中文/英文搜索、可视化预览；同时兼容历史品牌图标 `Pushed`。
 - **NavHub 风格 Footer**：第一行版权/站点/作者，第二行公开社交链接 +（仅管理员）`Settings` + `Login` / `Exit`；8px 紧凑留白、85% 渐隐分割线、居中下划线动画、高对比柔和白/沉稳黑配色，默认使用在线 Orbitron 英文数字 + Noto Sans SC 中文。
 
 ## 🚀 快速开始
@@ -49,7 +49,7 @@ HomePage/
 │   ├── App.vue
 │   ├── main.ts                  # 入口、字体加载、恢复登录、读取已发布卡片
 │   ├── config.ts                # 站点配置（标题/品牌/文案/页脚/字体）
-│   ├── IconMap.ts               # 可用的 Font Awesome 图标映射
+│   ├── IconMap.ts               # 历史品牌图标 Pushed 兼容映射
 │   ├── env.d.ts                 # Vite / 字体清单 / 环境变量类型
 │   ├── style.css                # 全局样式、主题变量、响应式排版
 │   ├── data/
@@ -118,7 +118,7 @@ HomePage/
 ]
 ```
 
-内置默认 `src/data/siteLinks.json` 可以省略 `visibility`（默认按 `public` 处理）。`icon` 可填 `src/utils/xicons.ts` 中的任意 xicon 名称（也兼容 `xicon:图标名` 前缀和旧 `IconMap.ts` 里的图标名），找不到时回退 `Link`；社交链接回退 `Envelope`。每页卡片数量由窗口宽度决定：≤480px 为 1 列 3 张，481–768px 为 2 列 4 张，>768px 为 3 列 6 张；窗口缩放或设备旋转后实时更新并尽量停留在原来的那一批链接。
+内置默认 `src/data/siteLinks.json` 可以省略 `visibility`（默认按 `public` 处理）。`icon` 可填 `src/utils/xicons.ts` 中的任意 xicon 名称（也兼容 `xicon:图标名` / `fa:图标名` 前缀和历史 `Pushed` 图标），找不到时回退 `Link`；社交链接回退 `Envelope`。每页卡片数量由窗口宽度决定：≤480px 为 1 列 3 张，481–768px 为 2 列 4 张，>768px 为 3 列 6 张；窗口缩放或设备旋转后实时更新并尽量停留在原来的那一批链接。
 
 在线发布时会校验：名称必填且 ≤100 字、描述 ≤300 字、图标名 ≤100 字、链接必须是完整的 `http://` 或 `https://` 地址且不含账号密码、可见范围只能是 `public` / `admin`、最多 100 张卡片。任何一张不合法都会整体拒绝发布。
 
@@ -154,8 +154,8 @@ HomePage/
 
 ### 添加新图标
 
-- **卡片图标**：使用 `Settings → 图标（xicon）` 弹出选择器，内置 224 个 NavHub 同源 xicon 图标，支持中文别名搜索（如「首页」「邮箱」「音乐」「火箭」「设置」）和英文名搜索。图标数据/中文别名维护在 `src/utils/xicons.ts`，卡片图标解析和旧 `siteIcon` 兼容在 `src/utils/cardIcons.ts`。若要在库中新增图标，按 `xicons.ts` 现有写法从 `@vicons/fa` 导入并登记到 `xiconMap`、导出列表及搜索别名。
-- **品牌/页眉图标**：仍可在 `src/IconMap.ts` 的 `siteIcon` 中登记，供 `HEADER_BRAND` 使用；`IconMap.ts` 中不在 xicon 库里的旧图标也会作为卡片图标的兼容选项出现。
+- **卡片图标**：使用 `Settings → 图标（xicon）` 弹出选择器，内置 224 个 NavHub 同源 xicon 图标，支持中文别名搜索（如「首页」「邮箱」「音乐」「火箭」「设置」）和英文名搜索。图标数据/中文别名维护在 `src/utils/xicons.ts`，卡片图标解析和旧 `siteIcon` 兼容在 `src/utils/cardIcons.ts`。若要在库中新增图标，按 `xicons.ts` 现有写法从 `@vicons/fa` 导入并登记到 `xiconMap` 及搜索别名；选择器和解析器会自动读取 `xiconMap`，无需再维护第二份导出列表。
+- **品牌/页眉图标**：`HEADER_BRAND` 可直接使用任意 xicon 名称，也兼容最初使用的 `Pushed`（只保留在 `src/IconMap.ts`）；其他历史图标名已全部合并到 `xiconMap`，不再重复导入和映射。
 
 ### Footer 设置（后台 → Footer 设置）
 
@@ -203,7 +203,7 @@ HomePage/
 
 ### 主题定制
 
-颜色变量在 `src/style.css` 的 `:root` 与 `.dark` 中，浅色为纯白底/白卡片/黑灰文字，深色为纯黑底/深灰卡片/白灰文字：`--bg-color`、`--text-color`、`--text-muted`、`--border-color`、`--card-bg`、`--card-border`、`--shadow`、`--shadow-hover`，以及主页大卡片专用变量 `--link-card-bg`、`--link-card-bg-hover`、`--link-card-border`、`--link-card-border-hover`、`--link-card-shadow`、`--link-card-shadow-hover`。后台字体开关等控件复用的 `--accent`、`--accent-strong`、`--accent-soft`、`--accent-border`、`--accent-contrast` 均只映射黑白灰，不包含任何彩色。主题选择保存在 `localStorage` 的 `theme-mode`（`light` / `dark` / `auto`）。
+颜色变量在 `src/style.css` 的 `:root` 与 `.dark` 中，浅色为纯白底/白卡片/黑灰文字，深色为纯黑底/深灰卡片/白灰文字：`--bg-color`、`--text-color`、`--text-muted`、`--border-color`、`--card-bg`、`--card-border`、`--shadow`，以及主页大卡片专用变量 `--link-card-bg`、`--link-card-bg-hover`、`--link-card-border`、`--link-card-border-hover`、`--link-card-shadow`、`--link-card-shadow-hover`。后台字体开关、悬停反馈复用的 `--accent`、`--accent-soft` 均只映射黑白灰，不包含任何彩色。主题选择保存在 `localStorage` 的 `theme-mode`（`light` / `dark` / `auto`）。
 
 ## 📦 部署
 
